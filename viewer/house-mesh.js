@@ -4628,9 +4628,70 @@
       const t = ((ta.x - wa.x) * them.d.z - (ta.z - wa.z) * them.d.x) / den;
       return t > -0.5 && t < 1.5 ? t : null;
     };
+    // PARAPETS (jb, 2 Jan 2027): each edge's wall from the plate up past the
+    // roof, its outside in the wall's own skin under it, and a cap flashing
+    // on its top. The edge has no fascia, soffit or gable of its own then:
+    // the parapet stands in front of where they would hang.
+    const parapets = new Map((G.roofParapets ? G.roofParapets(roof) : []).map(p => [p.index, p]));
+    parapets.forEach(p => {
+      const mid = { x: (p.a.x + p.b.x) / 2, z: (p.a.z + p.b.z) / 2 };
+      const wear = gableWear ? gableWear(mid, p.a, p.b, base, roof) : null;
+      const w = wear && wear.low;
+      const skin = w && w.id && WTs && WTs.finishById && WTs.finishById(w.id).id === w.id
+        ? (Number(WTs.finishById(w.id).thicknessIn) || 0) / 12 : 0;
+      const top = eave + p.top, capFt = (G.PARAPET_CAP_IN || 3) / 12;
+      const textured = w && w.id && w.id !== 'pfm' && wear.tex && (WTs.finishTextureOn ? WTs.finishTextureOn(w.id) : true);
+      // A box over a plan ring, its sides turned out, the top closed.
+      const box = (ring, y0, y1, kind, colour, each) => {
+        const area = ring.reduce((sum, q, k) => { const r = ring[(k + 1) % ring.length]; return sum + q.x * r.z - r.x * q.z; }, 0);
+        const r = area > 0 ? ring : ring.slice().reverse();
+        r.forEach((q, k) => {
+          const s = r[(k + 1) % r.length];
+          const f = { pts: [{ x: q.x, y: y0, z: q.z }, { x: q.x, y: y1, z: q.z }, { x: s.x, y: y1, z: s.z }, { x: s.x, y: y0, z: s.z }], kind, colour };
+          const ex = s.x - q.x, ez = s.z - q.z, len2 = Math.hypot(ex, ez) || 1;
+          const nn = normalOf(f.pts);
+          if (nn.x * ez / len2 - nn.z * ex / len2 < 0) f.pts.reverse();
+          out.push(f);
+          if (each) each(f);
+        });
+        const lid = y => r.map(q => ({ x: q.x, y, z: q.z }));
+        const up = lid(y1);
+        if (normalOf(up).y < 0) up.reverse();
+        out.push({ pts: up, kind, colour });
+        const down = lid(y0);
+        if (normalOf(down).y > 0) down.reverse();
+        out.push({ pts: down, kind, colour });
+      };
+      // The skin stands the outside face off the wall line by the finish's
+      // thickness, as the wall's own skin below does, and round a free end.
+      const o = { x: p.out.x * skin, z: p.out.z * skin };
+      const run = { x: (p.b.x - p.a.x), z: (p.b.z - p.a.z) };
+      const rl = Math.hypot(run.x, run.z) || 1;
+      const e0 = { x: -run.x / rl * skin, z: -run.z / rl * skin }, e1 = { x: -e0.x, z: -e0.z };
+      const ring = [{ x: p.a.x + o.x + e0.x, z: p.a.z + o.z + e0.z }, { x: p.b.x + o.x + e1.x, z: p.b.z + o.z + e1.z },
+        { x: p.ib.x + (p.free[1] ? e1.x : 0), z: p.ib.z + (p.free[1] ? e1.z : 0) }, { x: p.ia.x + (p.free[0] ? e0.x : 0), z: p.ia.z + (p.free[0] ? e0.z : 0) }];
+      box(ring, base, top - capFt / 2, 'gable', w ? w.colour : COLOURS.gable, f => {
+        if (!w) return;
+        f.wears = w.id;
+        if (w.no) f.finishNo = w.no;
+        f.gableRef = { id: wear.wallId, part: w.part };
+        f.area = w.area;
+        const nn = normalOf(f.pts);
+        if (nn.x * p.out.x + nn.z * p.out.z < 0.7) return;
+        if (wear.panel) f.panelFrame = wear.panel;
+        if (textured) { f.finish = w.id; f.tex = wear.tex; }
+      });
+      useLook(p.index, null);
+      const capColour = typeof roof.capColor === 'string' ? hexRgb(roof.capColor) : fasciaPicked ? fasciaColour : hexRgb('#ffffff');
+      const grow = skin;
+      const cap = [{ x: p.cap[0].x + o.x + e0.x * (grow ? 1 : 0), z: p.cap[0].z + o.z + e0.z }, { x: p.cap[1].x + o.x + e1.x, z: p.cap[1].z + o.z + e1.z }, p.cap[2], p.cap[3]];
+      box(cap, top - capFt, top, 'fascia', capColour);
+      counts.parapets = (counts.parapets || 0) + 1;
+    });
     for (let i = 0; i < n; i += 1) {
       const kind = edges[i] || 'eave';
       if (kind !== 'eave' && kind !== 'gable') continue;
+      if (parapets.has(i)) continue;
       useLook(i, null);
       const a = pts[i], b = pts[(i + 1) % n];
       const len = Math.hypot(b.x - a.x, b.z - a.z);

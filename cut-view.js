@@ -3524,6 +3524,17 @@ if (!window.DraftCutView) {
     return null;
   }
 
+  // THE HIGHEST PARAPET, for a view's top (jb, 2 Jan 2027), or null.
+  function parapetTopElev(env, stack) {
+    const G = geo();
+    if (!G.roofParapets) return null;
+    const tops = (env.roofs() || []).flatMap(roof => {
+      const list = G.roofParapets(roof);
+      return list.length ? list.map(p => roofEaveElev(roof, stack, env) + p.top) : [];
+    });
+    return tops.length ? Math.max(...tops) : null;
+  }
+
   function cutViewExtents(env, cut) {
     const stack = sectionLevelStack(env);
     if (!stack) return null;
@@ -3542,6 +3553,8 @@ if (!window.DraftCutView) {
         });
       });
     });
+    const parapetTop = parapetTopElev(env, stack);
+    if (parapetTop != null && (roofTop === null || parapetTop > roofTop)) roofTop = parapetTop;
     // Two rectangles, not one. yTop/yBottom are what the SECTION painter
     // reserves: the object plus 2' of air above the ridge and below the
     // footing, which keeps a section's cut edges off its frame.
@@ -4511,7 +4524,7 @@ if (!window.DraftCutView) {
     }
 
     const yTop = fit?.extents ? fit.extents.yTop
-      : Math.max(stack.bearing + 2,
+      : Math.max(stack.bearing + 2, parapetTopElev(env, stack) ?? -Infinity,
         ...roofSamples.filter(s => s.elev != null).map(s => s.elev))
         + SKY_ABOVE_ROOF_FT;
     const yBottom = fit?.extents ? fit.extents.yBottom : stack.foundation.drawnBottom - 2;
@@ -6121,6 +6134,50 @@ if (!window.DraftCutView) {
       if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-tray-sides', JSON.stringify(traySides));
       if (opts && Array.isArray(opts.snapNodes)) heelNodes.forEach(n => opts.snapNodes.push({ u: n.u, e: n.e }));
     }
+    // THE PARAPETS THE LINE CUTS (jb, 2 Jan 2027): the wall carried on up
+    // past the roof, over the roof's edge, its plate under the cap flashing.
+    const parapetCuts = [];
+    roofs.forEach(roof => (geo().roofParapets ? geo().roofParapets(roof) : []).forEach(p => {
+      const d = { x: cut.endPt.x - cut.startPt.x, z: cut.endPt.z - cut.startPt.z };
+      const side = q => (q.x - cut.startPt.x) * d.z - (q.z - cut.startPt.z) * d.x;
+      const hits = [];
+      p.quad.forEach((q, k) => {
+        const r = p.quad[(k + 1) % 4], sq = side(q), sr = side(r);
+        if ((sq > 0) === (sr > 0)) return;
+        const t = sq / (sq - sr);
+        hits.push((q.x + (r.x - q.x) * t) * axis.x + (q.z + (r.z - q.z) * t) * axis.z);
+      });
+      if (hits.length < 2) return;
+      const lo = Math.max(uMin, Math.min(...hits)), hi = Math.min(uMax, Math.max(...hits));
+      if (hi - lo < 0.02) return;
+      const eave = roofEaveElev(roof, stack, env);
+      parapetCuts.push({ id: String(roof.id), edge: p.index, lo, hi, foot: roofBaseElev(roof, stack, env), top: eave + p.top });
+    }));
+    if (parapetCuts.length) {
+      const cap = geo().PARAPET_CAP_IN / 12, lip = 0.75 / 12, plate = 1.5 / 12;
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = INK;
+      parapetCuts.forEach(p => {
+        const box = (lo, hi, lowY, highY) => {
+          ctx.fillRect(X(lo), Y(highY), X(hi) - X(lo), Y(lowY) - Y(highY));
+          ctx.strokeRect(X(lo), Y(highY), X(hi) - X(lo), Y(lowY) - Y(highY));
+        };
+        ctx.fillStyle = C.ground; ctx.lineWidth = 1.5;
+        box(p.lo, p.hi, p.foot, p.top);
+        ctx.lineWidth = 1;
+        if (plate * pxPerFt >= 1.5) box(p.lo, p.hi, p.top - plate, p.top);
+        // The flashing: over the top and down each face.
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(X(p.lo - lip), Y(p.top - cap)); ctx.lineTo(X(p.lo - lip), Y(p.top + lip));
+        ctx.lineTo(X(p.hi + lip), Y(p.top + lip)); ctx.lineTo(X(p.hi + lip), Y(p.top - cap));
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-parapets', JSON.stringify(parapetCuts.map(p => ({
+      ...p, lo: Number(p.lo.toFixed(4)), hi: Number(p.hi.toFixed(4)), foot: Number(p.foot.toFixed(4)), top: Number(p.top.toFixed(4)) }))));
     if (hologramPass(opts)) return;
     paintElevationPhotos(ctx, cut, { x0, y0, pxPerFt, uMin, yTop }, opts, true);
     paintElevationMarks(env, ctx, cut, X, Y, pxPerFt, C, opts,
@@ -8025,6 +8082,21 @@ if (!window.DraftCutView) {
       });
       if (any) says.push({ id: roof.id || null, eave: Number(eave.toFixed(4)) });
     });
+    // AND THE PARAPETS PAST IT (jb, 2 Jan 2027), from the roof up to their
+    // caps: a far one behind its roof's own slopes, a side one beside them.
+    roofs.forEach(roof => {
+      const list = geo().roofParapets ? geo().roofParapets(roof) : [];
+      if (!list.length) return;
+      const eave = roofEaveElev(roof, stack, env);
+      list.forEach(p => {
+        const poly = pastCut(p.quad);
+        if (!poly) return;
+        const us = poly.map(projU), ds = poly.map(depthOf), lo = Math.min(...us), hi = Math.max(...us);
+        const bottom = eave + p.low, top = eave + p.top, cap = top - (geo().PARAPET_CAP_IN || 3) / 12;
+        faces.push({ roof, ring: [{ u: lo, y: bottom }, { u: lo, y: top }, { u: hi, y: top }, { u: hi, y: bottom }], capAt: cap,
+          fascia: null, board: 0, blockers: [], depth: Math.max(...ds), near: Math.max(0.05, Math.min(...ds)), lo, hi, bottom, top });
+      });
+    });
     faces.sort((a, b) => b.depth - a.depth);
     ctx.save();
     ctx.setLineDash([]);
@@ -8052,6 +8124,11 @@ if (!window.DraftCutView) {
       ctx.closePath();
       ctx.fillStyle = C.ground; ctx.fill();
       ctx.stroke();
+      if (f.capAt != null) {
+        ctx.beginPath();
+        ctx.moveTo(X(f.lo), Y(f.capAt)); ctx.lineTo(X(f.hi), Y(f.capAt));
+        ctx.stroke();
+      }
       if (f.fascia) {
         const { ua, ub, ya, yb } = f.fascia;
         ctx.beginPath();
@@ -10101,7 +10178,7 @@ if (!window.DraftCutView) {
     const fdn = stack.foundation;
     const lit = silhouette.filter(s => s.elev != null);
     const yTop = fit?.extents ? fit.extents.yTop
-      : Math.max(stack.bearing + 2, ...lit.map(s => s.elev)) + SKY_ABOVE_ROOF_FT;
+      : Math.max(stack.bearing + 2, parapetTopElev(env, stack) ?? -Infinity, ...lit.map(s => s.elev)) + SKY_ABOVE_ROOF_FT;
     const yBottom = fit?.extents ? fit.extents.yBottom : fdn.drawnBottom - 2;
     // ── THE PILES' ROOM IS BELOW THE FRAME, NOT INSIDE IT ────────────────
     //
@@ -12659,6 +12736,53 @@ if (!window.DraftCutView) {
         && p.floor <= g.floor + 0.05));
     };
     gableInfills().forEach(g => faceGeoms.push(g));
+    // ── PARAPETS (jb, 2 Jan 2027) ────────────────────────────────────────
+    // Each the side of it the viewer sees, as a wall face: its outside from
+    // the plate up, in front of the roof's edge board; its inside, past the
+    // roof, where the near side has no parapet to hide it; or its end.
+    // The finish is the wall's under it, carried on up.
+    const parapetFaces = () => {
+      const G = geo();
+      const out = [];
+      if (!facesByRoof || !G.roofParapets) return out;
+      const uOf = p => p.x * axis.x + p.z * axis.z, dOf = p => p.x * dir.x + p.z * dir.z;
+      const walls = faceGeoms.filter(g => !g.face.garage && !g.face.gableInfill);
+      facesByRoof.forEach((_, roof) => G.roofParapets(roof).forEach(p => {
+        const eave = roofEaveElev(roof, stack, env), base = roofBaseElev(roof, stack, env);
+        const facing = p.out.x * dir.x + p.out.z * dir.z;
+        let wa, wb, floor;
+        if (facing > 0.3) { wa = p.a; wb = p.b; floor = Math.min(base, eave + p.low - roofFasciaFt(roof)); }
+        else if (facing < -0.3) { wa = p.ia; wb = p.ib; floor = eave + p.low; }
+        else {
+          const nearA = dOf(p.a) >= dOf(p.b);
+          if (!p.free[nearA ? 0 : 1]) return;   // the parapet round the corner hides it
+          wa = nearA ? p.a : p.b; wb = nearA ? p.ia : p.ib;
+          floor = Math.min(base, eave + p.low - roofFasciaFt(roof));
+        }
+        const ua = uOf(wa), ub = uOf(wb);
+        const u0 = Math.max(Math.min(ua, ub), uMin), u1 = Math.min(Math.max(ua, ub), uMax);
+        if (u1 - u0 < 0.1) return;
+        // Lapped a hair over the wall under it, so no line of paper shows
+        // between the two.
+        if (facing > -0.3) floor -= 0.12;
+        const top = eave + p.top;
+        const depth = (dOf(wa) + dOf(wb)) / 2 + (facing < -0.3 ? 0 : 0.06);
+        const gap = g => Math.max(0, Math.max(g.loU, u0) - Math.min(g.hiU, u1));
+        const donor = (walls.slice().sort((g, h) => gap(g) - gap(h)
+          || Math.abs(g.face.depth - depth) - Math.abs(h.face.depth - depth)
+          || Math.abs(g.face.level.wallTop - base) - Math.abs(h.face.level.wallTop - base))[0] || {}).face;
+        if (!donor) return;
+        const at = u => { const t = (u - ua) / (ub - ua); return { x: wa.x + (wb.x - wa.x) * t, z: wa.z + (wb.z - wa.z) * t }; };
+        const s = at(u0), e = at(u1), len = Math.hypot(wb.x - wa.x, wb.z - wa.z) || 1;
+        const wall = { ...donor.wall, id: `${donor.wall.id}:parapet:${roof.id}:${p.index}`, gableOf: donor.wall.id,
+          start: { x: s.x, y: 0, z: s.z }, end: { x: e.x, y: 0, z: e.z }, hoodOf: null, gableInfill: true, gablePiece: true, finishSpecials: undefined };
+        out.push({ face: { wall, u1: u0, u2: u1, depth, level: donor.level, garage: null, gableInfill: true, gablePiece: true },
+          loU: u0, hiU: u1, floor, worldAt: at, wallDir: { x: (wb.x - wa.x) / len, z: (wb.z - wa.z) / len },
+          tops: [{ u: u0, top }, { u: u1, top }], parapet: { roofId: String(roof.id), index: p.index, front: facing > -0.3 } });
+      }));
+      return out;
+    };
+    parapetFaces().forEach(g => faceGeoms.push(g));
     // THE HOUSE'S COURSING DATUM: the bottom of the sill plate on the storey
     // that bears on the concrete, where the first course of siding starts.
     const houseCourseFt = stack.floors[0].floorBottom - houseSillPlateFt();
@@ -12950,6 +13074,13 @@ if (!window.DraftCutView) {
       // level, and the wall's drawn edge belongs there. What the siding does
       // is run over the rim band and the plate to the top of the concrete,
       // which is what the sill is.
+      // A parapet's cladding starts at its own foot: the wall under it has
+      // its own (jb, 2 Jan 2027).
+      if (geom.parapet) {
+        ctx.beginPath();
+        ctx.rect(Math.min(xaF, xbF) - 1, Y(tops[0].top) - 1, Math.abs(xbF - xaF) + 2, Y(geom.floor) - Y(tops[0].top) + 1);
+        ctx.clip();
+      }
       ctx.beginPath();
       ctx.moveTo(xaF, Y(lines.sill));
       if (xaF !== xa && tops.length) ctx.lineTo(xaF, Y(tops[0].top));
@@ -13448,6 +13579,23 @@ if (!window.DraftCutView) {
     const outlineGablePiece = geom => {
       const { loU, hiU, floor, tops } = geom;
       if (!tops.length) return;
+      if (geom.parapet) {
+        // Its two sides, no line at its foot (the wall under it runs on up),
+        // and the cap flashing across its top.
+        const top = tops[0].top, lip = 0.75 / 12, cap = (geo().PARAPET_CAP_IN || 3) / 12;
+        ctx.save();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = INK; ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(X(loU), Y(floor)); ctx.lineTo(X(loU), Y(top));
+        ctx.moveTo(X(hiU), Y(floor)); ctx.lineTo(X(hiU), Y(top));
+        ctx.stroke();
+        ctx.fillStyle = C.face;
+        ctx.fillRect(X(loU - lip), Y(top), X(hiU + lip) - X(loU - lip), Y(top - cap) - Y(top));
+        ctx.strokeRect(X(loU - lip), Y(top), X(hiU + lip) - X(loU - lip), Y(top - cap) - Y(top));
+        ctx.restore();
+        return;
+      }
       ctx.save();
       ctx.strokeStyle = INK; ctx.lineWidth = 1.25;
       ctx.beginPath();
@@ -16012,9 +16160,15 @@ if (!window.DraftCutView) {
           }
         });
       }
+      // A ROOF BEHIND ITS OWN PARAPET (jb, 2 Jan 2027) has no outline there:
+      // the parapet stands in front and its cap is the top of the building.
+      const fronts = faceGeoms.filter(g => g.parapet && g.parapet.front);
+      const behindParapet = s => fronts.some(g => s.u > g.loU - 0.02 && s.u < g.hiU + 0.02 && g.tops[0].top > s.elev);
       silhouette.forEach((s, i) => {
-        if (s.elev == null) {
-          closePen();
+        if (s.elev == null || behindParapet(s)) {
+          // The pen may have passed over the last stations as straight.
+          if (pen && s.elev != null) ctx.lineTo(X(pen.u), Y(pen.elev));
+          closePen(s.elev == null);
           prevLit = false;
           return;
         }
@@ -16098,6 +16252,10 @@ if (!window.DraftCutView) {
       };
       const behindWall = (pt, u, elev) => {
         const depth = pt.x * dir.x + pt.z * dir.z;
+        // A parapet hides its roof's edge right to its own ends.
+        if (faceGeoms.some(geom => geom.parapet && geom.face.depth > depth + 0.02
+          && u > geom.loU - 0.02 && u < geom.hiU + 0.02
+          && elev > geom.floor - ROOF_COVER_EPS && elev < geom.tops[0].top)) return true;
         return faceGeoms.some(geom => geom.face.depth > depth + WALL_COVER_EPS
           && u > geom.loU + WALL_EDGE_EPS && u < geom.hiU - WALL_EDGE_EPS
           && elev > geom.floor - ROOF_COVER_EPS
