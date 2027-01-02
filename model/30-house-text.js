@@ -496,6 +496,7 @@
       const dress = (r, o) => {
         if (o.style) r.style = o.style;
         if (o.glass) r.infill = 'glass';
+        if (o.solid) r.infill = 'solid';
         if (o.heightIn != null) r.heightIn = o.heightIn;
         return r;
       };

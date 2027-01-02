@@ -144,7 +144,7 @@
   const railInk = () => skin['draw-line'] || '#222';
   const frameOf = r => RL().frameOf(r);
   const paintOne = (c, r) => {
-    RL().paintPlan2D(c, toS, r, { standing: standingOf(r), ink: railInk() });
+    RL().paintPlan2D(c, toS, r, { standing: standingOf(r), ink: railInk(), list: drawing.railings });
     c.save();
     c.setLineDash([]);
     // A PICKED RUN'S POSTS ARE HANDLES (drag along it).
@@ -496,7 +496,8 @@
         'Posts, a top and bottom rail and balusters'),
       railChip('HANDRAIL', { railingKind: 'handrail' }, kind === 'handrail', () => setField(rails, 'kind', 'handrail'),
         'Just a rail 3\'-0" over the nosings, on a wall: no posts, no balusters'))));
-    box.append(railRow('STYLE', chips(
+    const solid = kind !== 'handrail' && agreed(rails, r => RL().spec(r).infill) === 'solid';
+    if (!solid) box.append(railRow('STYLE', chips(
       railChip('WOOD', { railingStyle: 'wood' }, style === 'wood', () => setField(rails, 'style', 'wood'),
         'A deck\'s: 1 1/2" square balusters, 2x4 rails, wood posts'),
       railChip('METAL', { railingStyle: 'metal' }, style === 'metal', () => setField(rails, 'style', 'metal'),
@@ -510,7 +511,9 @@
         railChip('BALUSTERS', { railingInfill: 'balusters' }, infill === 'balusters', () => setField(rails, 'infill', null),
           'Balusters between the rails, 4" o.c.'),
         railChip('GLASS', { railingInfill: 'glass' }, infill === 'glass', () => setField(rails, 'infill', 'glass'),
-          'A clear glass panel between each pair of posts, the posts and both rails kept'))));
+          'A clear glass panel between each pair of posts, the posts and both rails kept'),
+        railChip('SOLID WALL', { railingInfill: 'solid' }, infill === 'solid', () => setField(rails, 'infill', 'solid'),
+          'A low wall on the edge: no posts, rails or balusters, down over the edge of the deck or floor'))));
     }
     const DF = window.DraftDeckFinishes;
     if (DF) {
@@ -525,16 +528,29 @@
       bar.addEventListener('change', () => pickColour(bar.value));
       box.append(railRow('COLOUR', chips(
         railChip('DEFAULT', { railingColour: '' }, picked === null, () => pickColour(null),
-          'The style\'s own: deck wood, black steel, or black aluminium on glass'),
+          solid ? 'Stucco buff' : 'The style\'s own: deck wood, black steel, or black aluminium on glass'),
         ...DF.RAIL_COLOURS.map(([name, hex]) => railChip(name, { railingColour: hex }, picked === hex, () => pickColour(hex))),
         bar)));
-      box.append(railHelp('POSTS, RAILS AND BALUSTERS. SHOWS IN 3D.'));
+      box.append(railHelp(solid ? 'THE WHOLE WALL. SHOWS IN 3D.' : 'POSTS, RAILS AND BALUSTERS. SHOWS IN 3D.'));
     }
-    box.append(inchBox('TOP RAIL, IN', rails, 'heightIn', 'height'));
-    box.append(railHelp(`TOP OF THE TOP RAIL OVER THE DECK OR FLOOR (${feetInches(RL().COMMON.heightIn)} DEFAULT).`));
+    // THE SOLID WALL'S OWN TWO: what it is clad in, and how thick.
+    if (solid) {
+      const WT = window.DraftWallTypes;
+      const worn = agreed(rails, r => RL().spec(r).solidFinish);
+      const select = document.createElement('select');
+      select.dataset.railingFinish = '';
+      select.append(...(worn ? [] : [new Option('MIXED', '')]), ...((WT && WT.EXTERIOR_FINISHES) || []).map(f => new Option(f.label.toUpperCase(), f.id)));
+      select.value = worn || '';
+      select.addEventListener('change', () => { if (select.value) setField(rails, 'solidFinish', select.value === RL().SOLID.finish ? null : select.value); });
+      box.append(railRow('FINISH', select));
+      box.append(inchBox('THICK, IN', rails, 'solidIn', 'solid'));
+      box.append(railHelp('CENTRED ON THE RAILING LINE, DOWN OVER THE EDGE OF THE DECK OR FLOOR TO ITS UNDERSIDE.', 'railingSolid'));
+    }
+    box.append(inchBox(solid ? 'WALL HIGH, IN' : 'TOP RAIL, IN', rails, 'heightIn', 'height'));
+    box.append(railHelp(`${solid ? 'TOP OF THE WALL' : 'TOP OF THE TOP RAIL'} OVER THE DECK OR FLOOR (${feetInches(RL().COMMON.heightIn)} DEFAULT).`));
     box.append(inchBox('ON STAIRS, IN', rails, 'stairHeightIn', 'stairHeight'));
     box.append(railHelp(`OVER THE STAIR NOSINGS, SLOPING WITH THE FLIGHT (${feetInches(RL().COMMON.stairHeightIn)} DEFAULT). A HANDRAIL IS THIS HIGH ALL ALONG.`));
-    if (kind !== 'handrail') {
+    if (solid) { /* no posts, rails or balusters */ } else if (kind !== 'handrail') {
       box.append(inchBox('BOTTOM RAIL, IN', rails, 'bottomRailIn', 'bottomRail'));
       box.append(railHelp(`TOP OF THE BOTTOM RAIL OVER THE SURFACE (${inch(RL().COMMON.bottomRailIn)} DEFAULT).`));
       // BALUSTERS (none on a GLASS railing)

@@ -421,6 +421,7 @@ if (!window.DraftHouseText) {
     [/^METAL\b/i, r => { r.style = 'metal'; }],
     [/^WOOD\b/i, r => { r.style = 'wood'; }],
     [/^GLASS\b/i, r => { r.glass = true; }],
+    [/^SOLID(?:\s+WALL)?\b/i, r => { r.solid = true; }],
     [/^HEIGHT\s+(\S+(?:\s+\d+\/\d+"?)?)/i, (r, m) => {
       const v = inchesOf(m[1]);
       if (!(v >= 24 && v <= 72)) return 'a railing stands from 24" to 72", like HEIGHT 42"';
@@ -535,7 +536,7 @@ if (!window.DraftHouseText) {
         }
         if (!edges.length) { say(`say which edges, like RAILING ON ${name}.1 ${name}.2, or RAILING ON OPEN EDGES`); return null; }
         r.edges = edges;
-        const span = body.match(/^\s*FROM\s+(.+?)\s+TO\s+(.+?)(?=\s+(?:METAL|WOOD|GLASS|HEIGHT)\b|$)/i);
+        const span = body.match(/^\s*FROM\s+(.+?)\s+TO\s+(.+?)(?=\s+(?:METAL|WOOD|GLASS|SOLID|HEIGHT)\b|$)/i);
         if (span) {
           if (edges.length > 1) { say('FROM .. TO .. is along one edge -- name one'); return null; }
           const a = feetOf(span[1]), b = feetOf(span[2]);
@@ -545,7 +546,7 @@ if (!window.DraftHouseText) {
           body = body.slice(span[0].length);
         }
       }
-      if (!takeOpts(body, RAIL_OPTS, r, say, 'after the edges come FROM .. TO .., METAL, WOOD, GLASS, HEIGHT')) return null;
+      if (!takeOpts(body, RAIL_OPTS, r, say, 'after the edges come FROM .. TO .., METAL, WOOD, GLASS, SOLID WALL, HEIGHT')) return null;
       return { say: { name, kind: 'rail', rail: r } };
     }
     say('a deck line is ON WALL n AT d and its edges, or DROP, SKIRT, TOP, SIDES, STAIR ON .., POST ON .., RAILING ON ..');
@@ -2027,6 +2028,7 @@ if (!window.DraftHouseText) {
     const o = [];
     if (r.style === 'metal') o.push('METAL');
     if (r.glass === true) o.push('GLASS');
+    if (r.solid === true) o.push('SOLID WALL');
     if (r.heightIn != null) o.push(`HEIGHT ${inch(r.heightIn)}`);
     return o.length ? `  ${o.join('  ')}` : '';
   };
@@ -3024,7 +3026,7 @@ if (!window.DraftHouseText) {
           if (!a || !b || a.off > 0.1 || b.off > 0.1) return;
           a.wall = m.wall;
           railsUsed.add(r);
-          const opts = { ...(r.style === 'metal' ? { style: 'metal' } : {}), ...(r.infill === 'glass' ? { glass: true } : {}),
+          const opts = { ...(r.style === 'metal' ? { style: 'metal' } : {}), ...(r.infill === 'glass' ? { glass: true } : {}), ...(r.infill === 'solid' ? { solid: true } : {}),
             ...(Number.isFinite(Number(r.heightIn)) && r.heightIn != null ? { heightIn: Number(r.heightIn) } : {}) };
           pieces.push({ edge: a.wall, from: Math.min(a.atFt, b.atFt), to: Math.max(a.atFt, b.atFt), opts, key: railText(opts) });
         });

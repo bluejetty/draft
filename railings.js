@@ -50,7 +50,7 @@ if (!window.DraftRailings) {
   const KINDS = Object.freeze(['guard', 'handrail']);
   const STYLES = Object.freeze(['wood', 'metal']);
   const SHAPES = Object.freeze(['square', 'round']);
-  const INFILLS = Object.freeze(['balusters', 'glass']);
+  const INFILLS = Object.freeze(['balusters', 'glass', 'solid']);
   // A GLASS railing's frame unless a colour is picked: black aluminium.
   const GLASS_FRAME_COLOUR = '#2b2d30';
   // THE GLASS: 3/8" tempered, set 1" off each post's face, from the top of
@@ -88,9 +88,15 @@ if (!window.DraftRailings) {
   // clamped: the panel says so and keeps the old one.
   const LIMITS = Object.freeze({
     heightIn: [24, 72], stairHeightIn: [24, 60], bottomRailIn: [1, 24],
-    balusterIn: [0.25, 4], balusterOcIn: [2, 12], postIn: [1, 16], postMaxFt: [2, 16],
+    solidIn: [3.5, 16], balusterIn: [0.25, 4], balusterOcIn: [2, 12], postIn: [1, 16], postMaxFt: [2, 16],
     railWIn: [0.5, 8], railTIn: [0.25, 4], handrailIn: [0.75, 3],
   });
+  // A SOLID WALL (jb, 2 Jan 2027, off the Fallingwater balconies): the guard
+  // as one low wall, no posts, rails or balusters. `solidIn` thick, centred
+  // on the run, wearing an exterior finish (`solidFinish`, wall-types.js) in
+  // the railing's colour. On an edge it runs on down over the floor or deck
+  // to its underside; beside a stair, SOLID_STAIR_FT under the nosings.
+  const SOLID = Object.freeze({ thickIn: 5.5, finish: 'stucco', colour: '#e2dccd', stairUnderFt: 0.75 });
   const FIELDS = Object.freeze(Object.keys(LIMITS));
   // A DECK OVER THIS FAR ABOVE GRADE NEEDS A GUARD (jb: "more than 2ft").
   const GUARD_OVER_FT = 2;
@@ -100,6 +106,13 @@ if (!window.DraftRailings) {
     const n = num(v);
     const [lo, hi] = LIMITS[key];
     return Number.isFinite(n) && n >= lo && n <= hi ? n : null;
+  };
+
+  const isSolid = r => !!r && r.infill === 'solid' && r.kind !== 'handrail';
+  const solidFinishId = id => {
+    const WT = window.DraftWallTypes;
+    if (typeof id !== 'string' || !id) return null;
+    return !WT || !WT.finishById || WT.finishById(id).id === id ? id : null;
   };
 
   // THE WHOLE SPEC: the record's own choices over its style's defaults.
@@ -113,6 +126,12 @@ if (!window.DraftRailings) {
     if (SHAPES.includes(r.balusterShape)) out.balusterShape = r.balusterShape;
     out.infill = r.infill === 'glass' ? 'glass' : 'balusters';
     out.color = hexColour(r.color) || (out.infill === 'glass' ? GLASS_FRAME_COLOUR : null);
+    if (isSolid(r)) {
+      out.infill = 'solid';
+      out.solidIn = within('solidIn', r.solidIn) ?? SOLID.thickIn;
+      out.solidFinish = solidFinishId(r.solidFinish) || SOLID.finish;
+      out.color = hexColour(r.color) || SOLID.colour;
+    }
     // The bottom rail always sits under the top one, with room for a baluster.
     out.bottomRailIn = Math.min(out.bottomRailIn, Math.max(1, out.stairHeightIn - out.railTIn - 6));
     return out;
@@ -191,7 +210,7 @@ if (!window.DraftRailings) {
   };
   const postStations = (r, opts = {}) => {
     const len = lengthOf(r);
-    if (spec(r).kind === 'handrail' || !(len > 0)) return [];
+    if (spec(r).kind === 'handrail' || isSolid(r) || !(len > 0)) return [];
     if (Array.isArray(r.posts)) {
       return [...new Set(r.posts.map(Number).filter(t => Number.isFinite(t) && t >= -1e-6 && t <= len + 1e-6)
         .map(t => Math.round(Math.max(0, Math.min(len, t)) * 10000) / 10000))].sort((a, b) => a - b);
@@ -207,7 +226,7 @@ if (!window.DraftRailings) {
   const balusterStations = (r, posts) => {
     const s = spec(r);
     const len = lengthOf(r);
-    if (s.kind !== 'guard' || !(len > 0)) return [];
+    if (s.kind !== 'guard' || s.infill === 'solid' || !(len > 0)) return [];
     const half = s.postIn / 24;
     const b = s.balusterIn / 12, oc = s.balusterOcIn / 12;
     const gap = Math.max(0, oc - b);
@@ -299,6 +318,16 @@ if (!window.DraftRailings) {
       bottomFt: base(t).ft, topFt: topOf(t) }));
     if (s.kind === 'handrail') {
       return { spec: s, length: len, topRail, bottomRail: [], posts: [], balusters: [], panels: [] };
+    }
+    if (s.infill === 'solid') {
+      // Its foot: down over the edge it stands on (the caller's `coverFt`).
+      const cover = typeof ask.coverFt === 'function' ? Math.max(0, Number(ask.coverFt(pointAt(r, len / 2))) || 0) : 0;
+      const footOf = t => { const b = base(t); return b.ft - (b.stair ? SOLID.stairUnderFt : cover); };
+      const foot = traceLine(len, footOf);
+      const ts = [...new Set([...topRail, ...foot].map(p => p.t))].sort((a, b) => a - b);
+      const edge = ts.map(t => ({ t, ...pointAt(r, t), bottomFt: footOf(t), topFt: topOf(t) }));
+      return { spec: s, length: len, topRail, bottomRail: [], posts: [], balusters: [], panels: [],
+        solid: { thickIn: s.solidIn, finish: s.solidFinish, edge } };
     }
     const bottomRail = at(traceLine(len, bottomOf));
     const glass = s.infill === 'glass';
@@ -446,7 +475,8 @@ if (!window.DraftRailings) {
     FIELDS.forEach(key => { const v = within(key, raw[key]); if (v != null) out[key] = v; });
     if (SHAPES.includes(raw.postShape)) out.postShape = raw.postShape;
     if (SHAPES.includes(raw.balusterShape)) out.balusterShape = raw.balusterShape;
-    if (raw.infill === 'glass') out.infill = 'glass';
+    if (raw.infill === 'glass' || raw.infill === 'solid') out.infill = raw.infill;
+    if (solidFinishId(raw.solidFinish)) out.solidFinish = raw.solidFinish;
     if (hexColour(raw.color)) out.color = hexColour(raw.color);
     if (Array.isArray(raw.posts)) {
       const len = Math.hypot(end.x - start.x, end.z - start.z);
@@ -466,13 +496,47 @@ if (!window.DraftRailings) {
     const ux = (r.end.x - r.start.x) / len, uz = (r.end.z - r.start.z) / len;
     return { len, ux, uz, nx: -uz, nz: ux };
   };
+  // A SOLID WALL'S PLAN: [start left, end left, end right, start right], the
+  // ends MITRED where another solid wall in `list` starts or stops there, so
+  // two make one clean corner. Square ends otherwise.
+  const solidRing = (r, list = []) => {
+    const f = frameOf(r), h = spec(r).solidIn / 24;
+    const meets = end => {
+      const p = end ? r.end : r.start;
+      const near = q => Math.hypot(q.x - p.x, q.z - p.z) <= CORNER_FT;
+      const o = (list || []).find(w => w && w !== r && w.start && w.end && isSolid(w)
+        && Number(w.levelId) === Number(r.levelId) && (near(w.start) || near(w.end)));
+      if (!o) return 0;
+      // The neighbour's direction, walked through the corner the way r is.
+      const g = frameOf(o), on = (near(o.start) ? 1 : -1) * (end ? 1 : -1);
+      const dot = (f.ux * g.ux + f.uz * g.uz) * on, cross = (f.ux * g.uz - f.uz * g.ux) * on;
+      return dot > -0.8 ? -cross / (1 + dot) : 0;
+    };
+    const m0 = meets(0), m1 = meets(1);
+    const at = (p, du, dv) => ({ x: p.x + f.ux * du + f.nx * dv, z: p.z + f.uz * du + f.nz * dv });
+    return [at(r.start, m0 * h, h), at(r.end, m1 * h, h), at(r.end, -m1 * h, -h), at(r.start, -m0 * h, -h)];
+  };
   // Drawn by MODEL (model/25) and by the sheets (plan-composition.js):
   // `standing` is where its posts stand, `inkScale` the sheet's paper scale.
-  const paintPlan2D = (c, toS, r, { standing = [], ink = '#222', inkScale = 1 } = {}) => {
+  const paintPlan2D = (c, toS, r, { standing = [], ink = '#222', inkScale = 1, list = [] } = {}) => {
     const s = spec(r);
     const f = frameOf(r);
     const a = toS(r.start), b = toS(r.end);
     const pxPerFt = Math.hypot(b.x - a.x, b.y - a.y) / f.len;
+    if (s.infill === 'solid') {
+      c.save();
+      c.setLineDash([]);
+      c.lineWidth = inkScale;
+      c.strokeStyle = ink;
+      c.fillStyle = 'rgba(150, 150, 150, 0.35)';
+      c.beginPath();
+      solidRing(r, list).map(toS).forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
+      c.closePath();
+      c.fill();
+      c.stroke();
+      c.restore();
+      return;
+    }
     const halfFt = Math.max((s.kind === 'handrail' ? s.handrailIn : s.railWIn) / 24, (MIN_RAIL_PX * inkScale) / 2 / (pxPerFt || 1));
     const off = (p, k) => toS({ x: p.x + f.nx * k, z: p.z + f.nz * k });
     const corners = [off(r.start, halfFt), off(r.end, halfFt), off(r.end, -halfFt), off(r.start, -halfFt)];
@@ -510,7 +574,7 @@ if (!window.DraftRailings) {
     KINDS, STYLES, SHAPES, INFILLS, GLASS, GLASS_FRAME_COLOUR, panelSpans, COMMON, STYLE_DEFAULTS, POST_SIZES, BALUSTER_SIZES, LIMITS, FIELDS, GUARD_OVER_FT,
     spec, within, lengthOf, pointAt, tOf, offRun,
     autoPostStations, postStations, balusterStations, profile, endSharedIn, endOnWallIn, standingPosts, CORNER_FT,
-    nosingLines, nosingAt, clean, frameOf, paintPlan2D,
+    nosingLines, nosingAt, clean, SOLID, isSolid, solidRing, frameOf, paintPlan2D,
   });
 })();
 }

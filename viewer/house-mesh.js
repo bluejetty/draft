@@ -1100,6 +1100,46 @@
     // rooms on neither side, or on both, wears its finish on both faces only
     // when it was given one.
     const WT = window.DraftWallTypes;
+    // A BALCONY IS OUTDOORS (jb, 2 Jan 2027, off the Fallingwater model: the
+    // house wall behind a walled balcony wore drywall). Walls drawn round a
+    // balcony close a loop as a room's do. It is no room where one of them
+    // is LOW (under LOW_WALL_FT, and short of its storey) and more than half
+    // of it has neither a roof nor a higher storey's floor over it. A storey
+    // whose knee walls stand under its roof keeps its rooms; so does one in
+    // a drawing with nothing overhead yet, its roof still to come.
+    const LOW_WALL_FT = 5;
+    const overheadOf = levelId => {
+      const storey = levelById[levelId];
+      if (!storey) return [];
+      const rings = [];
+      env.roofs().forEach(r => {
+        if (!r || !Array.isArray(r.points) || r.points.length < 3 || r.levelId < 0) return;
+        let eave = NaN;
+        try { eave = CV.roofEaveElev(r, stack, env); } catch (e) { eave = NaN; }
+        if (!Number.isFinite(eave) || eave > storey.floorTop + 1) rings.push(r.points.map(p => ({ x: p.x, z: p.z })));
+      });
+      env.floors().forEach(f => {
+        const over = f && f.view !== 'foundation' && levelById[f.levelId];
+        if (over && over.floorTop > storey.floorTop + 1e-6 && Array.isArray(f.points) && f.points.length >= 3) {
+          rings.push(f.points.map(p => ({ x: p.x, z: p.z })));
+        }
+      });
+      return rings;
+    };
+    const openToTheSky = (loop, levelId) => {
+      const storey = levelById[levelId];
+      if (!storey) return false;
+      const high = storey.wallTop - storey.floorTop;
+      const low = (loop.segments || []).some(w => {
+        const t = num(w && w.topHeight, high);
+        return t < LOW_WALL_FT && t < high - 1;
+      });
+      if (!low) return false;
+      const over = overheadOf(levelId);
+      if (!over.length) return false;
+      const areaOf = list => list.reduce((sum, poly) => sum + Math.abs(planArea(poly)), 0);
+      return areaOf(planRegion([loop.points], over)) > areaOf(planRegion([loop.points], [])) / 2;
+    };
     const loopsByLevel = new Map();
     const loopsOn = (levelId, view) => {
       const key = `${levelId}/${view}`;
@@ -1107,8 +1147,10 @@
         let loops = [];
         try {
           const own = env.walls().filter(w => w && w.levelId === levelId && (w.view || 'plan') === view && w.start && w.end);
-          loops = G.roomLoops ? G.roomLoops(own).map(l => l.points) : [];
-        } catch (e) { loops = []; }
+          const closed = G.roomLoops ? G.roomLoops(own) : [];
+          loops = closed.map(l => l.points);
+          if (view === 'plan') loops = closed.filter(l => !openToTheSky(l, levelId)).map(l => l.points);
+        } catch (e) { /* keep what was closed */ }
         loopsByLevel.set(key, loops);
       }
       return loopsByLevel.get(key);
@@ -2247,6 +2289,9 @@
         return n.x * want.x + n.y * want.y + n.z * want.z < 0 ? pts.slice().reverse() : pts;
       };
       const ceilingFace = pts => ({ pts, kind: 'ceiling', colour: COLOURS.drywall, seams: pts.map(() => true), noBack: true });
+      const roofRings = env.roofs()
+        .filter(r => r && Array.isArray(r.points) && r.points.length >= 3 && !(r.levelId < 0))
+        .map(r => r.points.map(p => ({ x: p.x, z: p.z })));
       stack.floors.forEach(storey => {
         const role = roleOf(storey.id);
         if (role !== 'floor' && role !== 'overGarage') return;
@@ -2259,7 +2304,12 @@
         const pieces = storey === topStorey ? G.ceilingPieces(ceilingList) : null;
         const n0 = faces.length;
         const plate = storey.wallTop;
-        planRegion(own, above.concat(pieces ? pieces.holes : []))
+        // ONLY WHERE THERE IS AN INDOORS (jb, 2 Jan 2027): inside the walls,
+        // or under a roof. A floor run out past the walls as a balcony, or a
+        // flat slab on top of the house, has neither, and its ceiling stood
+        // in the air over it. `sky` is the floor less both.
+        const sky = planRegion(own, loopsOn(storey.id, 'plan').concat(roofRings));
+        planRegion(own, above.concat(pieces ? pieces.holes : [], sky))
           .forEach(t => faces.push({ ...flatFace(t, plate, false, 'ceiling', COLOURS.drywall), noBack: true }));
         if (pieces) {
           pieces.flats.forEach(f => planRegion(f.outers, f.holes.concat(above))
@@ -4096,7 +4146,7 @@
       const i = decks.findIndex(d => DF.railingsOfDeck(d, [r]).length);
       return i < 0 ? null : { id: String(decks[i].id), no: i + 1 };
     };
-    rps.forEach(({ railing, profile, alt }) => {
+    rps.forEach(({ railing, profile, alt, ring: solidRing }) => {
       const s = profile.spec;
       const a = railing.start, b = railing.end;
       const len = Math.hypot(b.x - a.x, b.z - a.z);
@@ -4114,7 +4164,30 @@
         extrudeProfile(prof, at, -widthFt / 2, widthFt / 2, 'railing', colour, out);
       };
       const handrail = s.kind === 'handrail';
-      if (handrail) rail(profile.topRail, s.handrailIn / 12, s.handrailIn / 12);
+      // A SOLID WALL (jb, 2 Jan 2027): its two faces wear the finish picked,
+      // its ends and top the colour alone; mitred to the wall round a corner.
+      if (profile.solid && solidRing) {
+        const WT = window.DraftWallTypes, id = profile.solid.finish;
+        const textured = !PRINT && id !== 'pfm' && (!WT || !WT.finishTextureOn || WT.finishTextureOn(id));
+        const e = profile.solid.edge, last = e.length - 1, h = profile.solid.thickIn / 24;
+        const side = (i, k) => (i === 0 ? solidRing[k ? 3 : 0] : i === last ? solidRing[k ? 2 : 1]
+          : { x: e[i].x + n.x * (k ? -h : h), z: e[i].z + n.z * (k ? -h : h) });
+        const up = (i, k, y) => ({ x: side(i, k).x, y, z: side(i, k).z });
+        for (let i = 0; i < last; i += 1) {
+          const p = e[i], q = e[i + 1], seams = [true, i === last - 1, true, i === 0];
+          [0, 1].forEach(k => {
+            const from = out.length;
+            facing([up(i, k, p.bottomFt), up(i + 1, k, q.bottomFt), up(i + 1, k, q.topFt), up(i, k, p.topFt)],
+              { x: n.x * (k ? -1 : 1), y: 0, z: n.z * (k ? -1 : 1) }, 'railing', colour, seams, out);
+            out[from].wears = id;
+            if (textured) { out[from].finish = id; out[from].tex = { ax: { x: u.x, z: u.z }, ox: 0, oz: 0 }; }
+          });
+          facing([up(i, 0, p.topFt), up(i + 1, 0, q.topFt), up(i + 1, 1, q.topFt), up(i, 1, p.topFt)], { x: 0, y: 1, z: 0 }, 'railing', colour, null, out);
+          facing([up(i, 0, p.bottomFt), up(i + 1, 0, q.bottomFt), up(i + 1, 1, q.bottomFt), up(i, 1, p.bottomFt)], { x: 0, y: -1, z: 0 }, 'railing', colour, null, out);
+        }
+        [0, last].forEach(i => facing([up(i, 0, e[i].bottomFt), up(i, 1, e[i].bottomFt), up(i, 1, e[i].topFt), up(i, 0, e[i].topFt)],
+          { x: u.x * (i ? 1 : -1), y: 0, z: u.z * (i ? 1 : -1) }, 'railing', colour, null, out));
+      } else if (handrail) rail(profile.topRail, s.handrailIn / 12, s.handrailIn / 12);
       else {
         rail(profile.topRail, s.railWIn / 12, s.railTIn / 12);
         rail(profile.bottomRail, s.railWIn / 12, s.railTIn / 12);

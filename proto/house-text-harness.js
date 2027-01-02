@@ -434,6 +434,10 @@ check('a deck reads back the same off its own text', ({ H }) => {
   const lines = t.split('\n').filter(l => /^D1 /.test(l)).join(' | ');
   return [lines, 'D1  ON WALL 3  AT 10\'-0"  N 12\'-0"  THEN E 16\'-0"  THEN S 12\'-0" | D1  DROP 3" | D1  SKIRT | D1  STAIR ON D1.2  AT 8\'-0"  CLOSED RISERS | D1  STAIR ON D1.3  AT 6\'-0"  WIDTH 48"  RAILS BOTH SIDES | D1  RAILING ON D1.1  D1.3  METAL | D1  RAILING ON D1.2  FROM 0\'-0"  TO 4\'-0"  GLASS  HEIGHT 36"'];
 });
+check('a SOLID WALL guard reads and writes back', ({ H }) => {
+  const t = H.write(H.parse(DECKED.replace('RAILING ON OPEN EDGES', 'RAILING ON OPEN EDGES  SOLID WALL  HEIGHT 40"')).house);
+  return [(t.match(/^D1  RAILING.*$/m) || [''])[0], 'D1  RAILING ON OPEN EDGES  SOLID WALL  HEIGHT 40"'];
+});
 check('a deck run into the house', ({ H }) => [errs(H, DECKED.replace('N 12\'-0"  THEN E 16\'-0"  THEN S 12\'-0"', 'S 12\'-0"  THEN E 16\'-0"  THEN N 12\'-0"')), '30: deck edge D1.1 runs inside the house']);
 check('a deck that does not come back to the house', ({ H }) => [errs(H, DECKED.replace('THEN S 12\'-0"', 'THEN S 10\'-0"')), '30: the deck D1 does not end back on a house wall -- its last leg must stop on the house\'s outside face']);
 check('a stair off an edge the deck does not have, and one off the end of its edge', ({ H }) => [errs(H, DECKED.replace('STAIR ON D1.2  AT 8\'-0"', 'STAIR ON D1.4  AT 8\'-0"\nD1  STAIR ON D1.2  AT 15\'-0"')),

@@ -352,7 +352,7 @@ the order walked.
 Lines that can follow (each starting with the deck's name): DROP 2" (deck top below the floor, 0"
 to 24"); SKIRT; TOP WOOD/COMPOSITE/VINYL + colour; SIDES WOOD/COMPOSITE/PAINTED + colour;
 POST ON D1.1 AT d; STAIR ON D1.k AT d [WIDTH 48"] [CLOSED RISERS] [RAILS BOTH SIDES];
-RAILING ON OPEN EDGES; RAILING ON D1.1 D1.3 [FROM a TO b] [METAL] [GLASS] [HEIGHT 36"].
+RAILING ON OPEN EDGES; RAILING ON D1.1 D1.3 [FROM a TO b] [METAL] [GLASS] [SOLID WALL] [HEIGHT 36"].
 Deck stair FIT CHECK: the stair is 42" wide unless WIDTH says, and it must lie wholly on its edge:
 AT - half the width >= 0 and AT + half the width <= that edge's length.
 A 2nd floor balcony: 2ND FL  D2  ON WALL 5 AT 2'-0" ...
