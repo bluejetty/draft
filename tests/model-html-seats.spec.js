@@ -476,10 +476,10 @@ test('ADD A LEVEL AND TWO SEATS APPEAR; DELETE IT AND THEY LEAVE', async ({ page
   const before = await seatData(page);
 
   // The levels list is already up under the seats, in the same pane.
-  await page.evaluate(() => {
-    window.prompt = q => (/Level name/.test(q) ? 'ATTIC' : '20');
-  });
   await page.locator('[data-add-level]').click();
+  await page.locator('[data-add-floors-name]').fill('ATTIC');
+  await page.locator('[data-add-floors-elev]').fill('20');
+  await page.locator('[data-add-floors-empty]').click();
   await settleRail(page);
 
   // WITHOUT A RELOAD. The page is never navigated in this test.

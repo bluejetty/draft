@@ -170,10 +170,10 @@ test('the pane is in the right-edge group, and collapsing hides the whole rail',
 test('+ ADD appends a real level, and the rail grows by its three cards', async ({ page }) => {
   await openPanel(page);
   const before = await seatLabels(page);
-  await page.evaluate(() => {
-    window.prompt = q => (/Level name/.test(q) ? 'ATTIC' : '20');
-  });
   await page.locator('[data-add-level]').click();
+  await page.locator('[data-add-floors-name]').fill('ATTIC');
+  await page.locator('[data-add-floors-elev]').fill('20');
+  await page.locator('[data-add-floors-empty]').click();
   await page.waitForTimeout(400);
   const after = await seatLabels(page);
   expect(after.length).toBe(before.length + 3);

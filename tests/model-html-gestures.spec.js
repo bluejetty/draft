@@ -986,6 +986,8 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // close without save". Three answers about a shelf already
             // there; none makes anything, so no absence row moves.
             'SAVE SHELF FIRST', 'CLOSE WITHOUT SAVING', 'CANCEL',
+            // + ADD FLOORS (jb, 2 Jan 2027): how many, copied up or empty.
+            'COPY FLOOR BELOW', 'LEAVE EMPTY', 'CANCEL',
             // And a suite's copies with its shelf (jb, 24 Dec 2026), shown
             // only for a suite standing on the plan.
             'DELETE IT AND ITS COPIES ON THE PLAN',
@@ -1345,7 +1347,9 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
           // It authors no entity and moves no point, so no absence row
           // changes.
           // AND THE LESSON'S "Don't show this again" tick, a setting.
-          inputs: ['size-w', 'size-d', 'frozen-length', 'frozen-angle',
+          inputs: [
+            // + ADD FLOORS (jb, 2 Jan 2027).
+            'add-floors-count', 'add-floors-elev', 'add-floors-name','size-w', 'size-d', 'frozen-length', 'frozen-angle',
             'file-input', 'save-as-name', 'garage-lesson-off',
             // SAVE AS's OWNER and ADDRESS boxes, in the file name (18 Dec 2026).
             'save-as-owner', 'save-as-address', 'save-as-start',

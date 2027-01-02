@@ -1476,6 +1476,21 @@
     </div>
   </div>
 </div>
+<!-- + ADD on the LEVELS line (jb, 2 Jan 2027): "ask how many", "draw one
+     floor and copy all the way up". model/44-add-floors.js. -->
+<div id="add-floors" data-add-floors hidden role="dialog" aria-label="Add floors">
+  <div class="promote-card">
+    <p><b>ADD FLOORS</b><br><span data-add-floors-say></span></p>
+    <label class="gable-ask-row"><span>HOW MANY</span><input type="number" id="add-floors-count" data-add-floors-count value="1" min="1" max="10" step="1"></label>
+    <label class="gable-ask-row" data-add-floors-name-row><span>NAME</span><input type="text" id="add-floors-name" data-add-floors-name spellcheck="false"></label>
+    <label class="gable-ask-row" data-add-floors-elev-row><span>HEIGHT OF THE FIRST (FT)</span><input type="text" id="add-floors-elev" data-add-floors-elev spellcheck="false"></label>
+    <div class="promote-row">
+      <button type="button" data-add-floors-copy>COPY FLOOR BELOW</button>
+      <button type="button" data-add-floors-empty>LEAVE EMPTY</button>
+      <button type="button" data-add-floors-cancel>CANCEL</button>
+    </div>
+  </div>
+</div>
 <!-- CLOSE A SHELF (Movie, 23 Oct): "a little X ... if they close one ask
      them if they want to save first or close without save". -->
 <div id="shelf-close" data-shelf-close-ask hidden role="dialog" aria-label="Close this shelf">
@@ -1773,6 +1788,7 @@
 <script src="./hologram.js"></script>
 <!-- The suites of a compiled plan, each on a shelf to edit. -->
 <script src="./hologram-shelves.js"></script>
+<script src="./floor-copy.js"></script>
 <script src="./site-footprint.js"></script>
 <script src="./calc-engine.js"></script>
 <script src="./turtle-path.js"></script>
@@ -1834,6 +1850,8 @@
 <!-- SEVERAL MARKS ON A SECTION OR ELEVATION: picked together, joined with Y,
      copied and pasted (jb, 28 Dec 2026). -->
 <script src="./model/43-view-picks.js"></script>
+<!-- + ADD FLOORS (jb, 2 Jan 2027): how many, copied up or left empty. -->
+<script src="./model/44-add-floors.js"></script>
 <!-- THE CLOCK MOVED INTO THE BAR (27 Sep). It was mounted from here, into
      shell-bars.js's foot lane, for as long as MODEL was the only page with a
      corner to put it in -- and the comment that stood here said so: "the day a
