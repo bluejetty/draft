@@ -1100,6 +1100,46 @@
     // rooms on neither side, or on both, wears its finish on both faces only
     // when it was given one.
     const WT = window.DraftWallTypes;
+    // A BALCONY IS OUTDOORS (jb, 2 Jan 2027, off the Fallingwater model: the
+    // house wall behind a walled balcony wore drywall). Walls drawn round a
+    // balcony close a loop as a room's do. It is no room where one of them
+    // is LOW (under LOW_WALL_FT, and short of its storey) and more than half
+    // of it has neither a roof nor a higher storey's floor over it. A storey
+    // whose knee walls stand under its roof keeps its rooms; so does one in
+    // a drawing with nothing overhead yet, its roof still to come.
+    const LOW_WALL_FT = 5;
+    const overheadOf = levelId => {
+      const storey = levelById[levelId];
+      if (!storey) return [];
+      const rings = [];
+      env.roofs().forEach(r => {
+        if (!r || !Array.isArray(r.points) || r.points.length < 3 || r.levelId < 0) return;
+        let eave = NaN;
+        try { eave = CV.roofEaveElev(r, stack, env); } catch (e) { eave = NaN; }
+        if (!Number.isFinite(eave) || eave > storey.floorTop + 1) rings.push(r.points.map(p => ({ x: p.x, z: p.z })));
+      });
+      env.floors().forEach(f => {
+        const over = f && f.view !== 'foundation' && levelById[f.levelId];
+        if (over && over.floorTop > storey.floorTop + 1e-6 && Array.isArray(f.points) && f.points.length >= 3) {
+          rings.push(f.points.map(p => ({ x: p.x, z: p.z })));
+        }
+      });
+      return rings;
+    };
+    const openToTheSky = (loop, levelId) => {
+      const storey = levelById[levelId];
+      if (!storey) return false;
+      const high = storey.wallTop - storey.floorTop;
+      const low = (loop.segments || []).some(w => {
+        const t = num(w && w.topHeight, high);
+        return t < LOW_WALL_FT && t < high - 1;
+      });
+      if (!low) return false;
+      const over = overheadOf(levelId);
+      if (!over.length) return false;
+      const areaOf = list => list.reduce((sum, poly) => sum + Math.abs(planArea(poly)), 0);
+      return areaOf(planRegion([loop.points], over)) > areaOf(planRegion([loop.points], [])) / 2;
+    };
     const loopsByLevel = new Map();
     const loopsOn = (levelId, view) => {
       const key = `${levelId}/${view}`;
@@ -1107,8 +1147,10 @@
         let loops = [];
         try {
           const own = env.walls().filter(w => w && w.levelId === levelId && (w.view || 'plan') === view && w.start && w.end);
-          loops = G.roomLoops ? G.roomLoops(own).map(l => l.points) : [];
-        } catch (e) { loops = []; }
+          const closed = G.roomLoops ? G.roomLoops(own) : [];
+          loops = closed.map(l => l.points);
+          if (view === 'plan') loops = closed.filter(l => !openToTheSky(l, levelId)).map(l => l.points);
+        } catch (e) { /* keep what was closed */ }
         loopsByLevel.set(key, loops);
       }
       return loopsByLevel.get(key);
@@ -2247,6 +2289,9 @@
         return n.x * want.x + n.y * want.y + n.z * want.z < 0 ? pts.slice().reverse() : pts;
       };
       const ceilingFace = pts => ({ pts, kind: 'ceiling', colour: COLOURS.drywall, seams: pts.map(() => true), noBack: true });
+      const roofRings = env.roofs()
+        .filter(r => r && Array.isArray(r.points) && r.points.length >= 3 && !(r.levelId < 0))
+        .map(r => r.points.map(p => ({ x: p.x, z: p.z })));
       stack.floors.forEach(storey => {
         const role = roleOf(storey.id);
         if (role !== 'floor' && role !== 'overGarage') return;
@@ -2259,7 +2304,12 @@
         const pieces = storey === topStorey ? G.ceilingPieces(ceilingList) : null;
         const n0 = faces.length;
         const plate = storey.wallTop;
-        planRegion(own, above.concat(pieces ? pieces.holes : []))
+        // ONLY WHERE THERE IS AN INDOORS (jb, 2 Jan 2027): inside the walls,
+        // or under a roof. A floor run out past the walls as a balcony, or a
+        // flat slab on top of the house, has neither, and its ceiling stood
+        // in the air over it. `sky` is the floor less both.
+        const sky = planRegion(own, loopsOn(storey.id, 'plan').concat(roofRings));
+        planRegion(own, above.concat(pieces ? pieces.holes : [], sky))
           .forEach(t => faces.push({ ...flatFace(t, plate, false, 'ceiling', COLOURS.drywall), noBack: true }));
         if (pieces) {
           pieces.flats.forEach(f => planRegion(f.outers, f.holes.concat(above))
