@@ -57,9 +57,11 @@ test('the roof area lists the drawing\'s roofs, and a pick opens its two choices
     await expect(page.locator('#roof-props')).toBeHidden();
     await roofs.first().click();
     await expect(page.locator('#roof-props')).toBeVisible();
-    // THE WHOLE TABLE IS OFFERED -- ten materials, which is the answer Movie
-    // gave when asked which of them to carry.
-    await expect(page.locator('#roofing option')).toHaveCount(10);
+    // THE WHOLE TABLE IS OFFERED -- the ten materials Movie took when asked
+    // which to carry, and the three flat roofs (jb, 2 Jan 2027).
+    await expect(page.locator('#roofing option')).toHaveCount(13);
+    await page.locator('#roofing').selectOption('tar_gravel');
+    await expect(page.locator('#roof-weight')).toContainText('heavy');
     // AND THE CORNER OFFERS FOUR PLUS "follows the office", which is five
     // options for four styles: the fifth is the absence, and it has to be
     // reachable or per-roof control has no off switch.

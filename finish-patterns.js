@@ -254,6 +254,19 @@ if (!window.DraftFinishPatterns) {
       ctx.stroke();
     },
 
+    // STEEL SIDING (jb, 2 Jan 2027): one line to a seam, the full height of
+    // the wall and nothing across, as roof-patterns.js draws it on a roof.
+    seam: (ctx, box, finish) => {
+      const pan = paramOf(finish, 'panIn', 16) / 12 * box.pxPerFt;
+      if (pan < minPx) return;
+      ctx.beginPath();
+      for (let x = box.x0 + pan; x < box.x1; x += pan) {
+        ctx.moveTo(x, box.yTop);
+        ctx.lineTo(x, box.yBottom);
+      }
+      ctx.stroke();
+    },
+
     batten: (ctx, box, finish) => {
       const board = paramOf(finish, 'boardIn', 12) / 12 * box.pxPerFt;
       const batten = paramOf(finish, 'battenIn', 2) / 12 * box.pxPerFt;

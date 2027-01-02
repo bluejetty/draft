@@ -127,8 +127,14 @@ function run(win) {
   // was the comment in the module rather than the table underneath it. The two
   // that will not merge are the pressed metal panel and the slate -- a
   // two-foot regular grid against a staggered foot-wide course.
-  check('and ten materials come to seven pictures, which is what makes ten affordable',
-    patterns.length === 7, `${patterns.length}: ${patterns.join(' ')}`);
+  // THE EIGHTH IS TAR AND GRAVEL (jb, 2 Jan 2027), the one flat roof that is
+  // not a sheet with laps; the other two share the standing seam's picture.
+  const FLAT_ROOFS = ['membrane', 'torch_on', 'tar_gravel'];
+  check('thirteen materials come to eight pictures, which is what makes them affordable',
+    R.length === 13 && patterns.length === 8, `${R.length} rows, ${patterns.length}: ${patterns.join(' ')}`);
+  check('the three flat roofs are on the table, two drawn as laps and one as a speckle',
+    FLAT_ROOFS.map(id => R.find(r => r.id === id)?.pattern).join(' ') === 'seam seam gravel',
+    FLAT_ROOFS.map(id => `${id}:${R.find(r => r.id === id)?.pattern}`).join(' '));
   // AND THE SHARING IS NOT ACCIDENTAL. The three rows that share `shake` are
   // the lapped-butt family and the two that share `barrel` are the tiles; if a
   // pattern were shared by rows from different families it would be one
@@ -174,8 +180,8 @@ function run(win) {
   check('every row carries a weight, since that is the one number with a consequence',
     R.every(r => Number.isFinite(r.weightPsf) && r.weightPsf > 0),
     R.map(r => `${r.id}:${r.weightPsf}`).join(' '));
-  check('the heavy list is the two tiles and the slate, and nothing else',
-    val(() => [...T.HEAVY_ROOFING_IDS].sort().join(' ')) === 'concrete_tile slate terracotta',
+  check('the heavy list is the two tiles, the slate and the gravel, and nothing else',
+    val(() => [...T.HEAVY_ROOFING_IDS].sort().join(' ')) === 'concrete_tile slate tar_gravel terracotta',
     val(() => T.HEAVY_ROOFING_IDS.join(' '), 'it threw'));
   check('and it is derived from the threshold, not written down beside it',
     R.filter(r => r.weightPsf >= T.HEAVY_ROOFING_PSF).map(r => r.id).join(' ')
@@ -186,10 +192,10 @@ function run(win) {
       < R.find(r => r.id === 'cedar_shake').weightPsf,
     `asphalt ${R.find(r => r.id === 'asphalt').weightPsf} vs cedar `
     + `${R.find(r => r.id === 'cedar_shake').weightPsf}`);
-  check('and every metal is lighter than every non-metal, which is what metal is for',
+  check('and every metal is lighter than every non-metal on a pitched roof, which is what metal is for',
     Math.max(...['pfm_vertical', 'corrugated', 'metal_shingle']
       .map(id => R.find(r => r.id === id).weightPsf))
-      < Math.min(...R.filter(r => !['pfm_vertical', 'corrugated', 'metal_shingle']
+      < Math.min(...R.filter(r => !['pfm_vertical', 'corrugated', 'metal_shingle', ...FLAT_ROOFS]
         .includes(r.id)).map(r => r.weightPsf)),
     R.map(r => `${r.id}:${r.weightPsf}`).join(' '));
 
@@ -199,10 +205,10 @@ function run(win) {
   // standing over the course below throws a shadow a drafter draws. Asphalt
   // lies flat and a pressed metal shingle is a crease, not an edge.
   check('the flat-lying rows take no relief',
-    ['asphalt', 'metal_shingle'].every(id => !R.find(r => r.id === id).relief),
-    ['asphalt', 'metal_shingle'].map(id => `${id}:${!!R.find(r => r.id === id).relief}`).join(' '));
+    ['asphalt', 'metal_shingle', ...FLAT_ROOFS].every(id => !R.find(r => r.id === id).relief),
+    ['asphalt', 'metal_shingle', ...FLAT_ROOFS].map(id => `${id}:${!!R.find(r => r.id === id).relief}`).join(' '));
   check('and everything with an edge over the course below does',
-    R.filter(r => !['asphalt', 'metal_shingle'].includes(r.id)).every(r => r.relief === true),
+    R.filter(r => !['asphalt', 'metal_shingle', ...FLAT_ROOFS].includes(r.id)).every(r => r.relief === true),
     R.map(r => `${r.id}:${!!r.relief}`).join(' '));
 
   // ── AN UNKNOWN ID OPENS AS THE DEFAULT ────────────────────────────────
@@ -368,7 +374,7 @@ const MUTATIONS = [
       "{ id: 'corrugated', label: '', pattern: 'rib',")],
 
   // ── THE SIX PICTURES ────────────────────────────────────────────────
-  ['an eighth pattern appears, so a row that should have shared one did not',
+  ['a ninth pattern appears, so a row that should have shared one did not',
     s => sub(s, 'roof-types.js', "{ id: 'wood_shingle', label: 'Wood Shingle', pattern: 'shake',",
       "{ id: 'wood_shingle', label: 'Wood Shingle', pattern: 'shingle',")],
   ['the two tiles stop sharing a picture, though they are the same profile',

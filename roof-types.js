@@ -15,18 +15,17 @@
 // same way -- an id, a label, a pattern to draw it with, and the parameters a
 // drafter changes rather than a new row.
 //
-// ── PITCHED ONLY, WHICH IS HIS PARENTHESIS ────────────────────────────────
+// ── AND THE THREE FOR A LOW SLOPE ─────────────────────────────────────────
 //
-// *"i don't have flat roofs but can add those later - Membrane roof, Asphalt
-// Roll-on Roofing etc"*. So membrane, torch-on and tar-and-gravel are absent
-// rather than stubbed: a row that cannot be drawn on any roof this app makes
-// is a row that teaches the table a shape it does not have. They are named
-// here so the day they arrive is a row and not an argument.
+// His parenthesis came due: "flat roofs actually aren't flat, they always
+// have a really low slope" and "make those 3 roof type 'hatch'" (jb, 2 Jan
+// 2027). A roof pitched 0.25 in 12 is a flat roof, so membrane, torch-on and
+// tar-and-gravel are the last three rows of the table.
 if (!window.DraftRoofTypes) {
 (() => {
   // ── WHAT EACH ROW CARRIES ───────────────────────────────────────────────
   //
-  // `pattern` is what the painter draws, and the ten rows share SEVEN of them
+  // `pattern` is what the painter draws, and the first ten rows share SEVEN of them
   // -- which is the fact that makes ten rows affordable. The market has ten
   // materials and seven pictures: courses of tabs, vertical seams, vertical
   // ribs, a large pressed panel, a lapped butt, a barrel, and a small flat
@@ -163,6 +162,23 @@ if (!window.DraftRoofTypes) {
         { key: 'exposureIn', label: 'Exposure', in: 7.5 },
         { key: 'widthIn', label: 'Width', in: 12 },
       ]) },
+
+    // ── THE THREE FLAT ONES (jb, 2 Jan 2027) ──────────────────────────────
+    //
+    // Two are sheets laid side by side, so they are the standing seam's
+    // picture at their own width: a membrane comes about 10 ft wide, a
+    // torch-on roll about a metre. The lap lies flat, so no relief.
+    { id: 'membrane', label: 'Membrane (TPO / EPDM)', pattern: 'seam',
+      weightPsf: 0.5, relief: false,
+      params: Object.freeze([{ key: 'panIn', label: 'Sheet width', in: 120 }]) },
+    { id: 'torch_on', label: 'Torch-On (2-Ply)', pattern: 'seam',
+      weightPsf: 2, relief: false,
+      params: Object.freeze([{ key: 'panIn', label: 'Roll width', in: 36 }]) },
+    // The stones are loose and are drawn as a speckle. At about 6 psf it is
+    // on the heavy list.
+    { id: 'tar_gravel', label: 'Tar & Gravel', pattern: 'gravel',
+      weightPsf: 6, relief: false,
+      params: Object.freeze([{ key: 'stoneIn', label: 'Speckle', in: 4 }]) },
   ]);
 
   // ASPHALT IS THE DEFAULT, because it is what is on the roof unless somebody

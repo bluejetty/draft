@@ -94,6 +94,7 @@
     shake: [168, 136, 100], ledgestone: [112, 118, 124], ashlar: [128, 133, 138],
     roundstone: [118, 122, 128], fieldstone: [104, 110, 116], brick: [166, 88, 66],
     pfm: [246, 246, 243],
+    steel_v: [60, 64, 70],     // STEEL SIDING: PFM charcoal, like the panels
     // PANEL (jb, 6 Dec 2026): PFM charcoal, wood natural cedar -- the first
     // of each one's colours (wall-types.js PANEL_COLOURS).
     panel_pfm: [60, 64, 70], panel_pfm_batten: [60, 64, 70], panel_pfm_solid: [60, 64, 70],

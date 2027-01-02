@@ -65,6 +65,7 @@
   const MATERIALS = [
     { id: 'siding_h', label: 'SIDING', colours: LIGHTS },
     { id: 'siding_v_bb', label: 'BOARD & BATTEN', colours: LIGHTS },
+    { id: 'steel_v', label: 'STEEL', colours: ['#3c4046', '#f4f4f1', '#1f2022', '#4a5058', '#8d9196', '#5b4a3a', '#d8ccb4', '#2f4a3c'] },
     { id: 'shake', label: 'SHAKE', colours: ['#a88864', '#8a6a4a', '#6f5238', '#c2a27a', '#9a9a92', '#5f6a6a', '#4a5058', '#2b2d30'] },
     { id: 'stucco', label: 'STUCCO', colours: ['#f4f2ec', '#e8e2d4', '#e8dcc2', '#d4d7da', '#b8b2a6', '#9aa79a', '#807e7a', '#5a5650'] },
     { id: 'brick', label: 'BRICK', colours: ['#9c4a34', '#7a3b2e', '#b5694a', '#8a5a44', '#c9b79c', '#6b6b6b', '#4a3a34', '#d8cfc4'] },
@@ -94,6 +95,7 @@
   const TILE = {
     siding_h: 'repeating-linear-gradient(0deg,#cfd3d6 0 7px,#b9bec2 7px 8px)',
     siding_v_bb: 'repeating-linear-gradient(90deg,#d6d9dc 0 12px,#b9bec2 12px 15px)',
+    steel_v: 'repeating-linear-gradient(90deg,#4a4f56 0 12px,#1f2124 12px 13px,#6a7078 13px 14px)',
     shake: 'repeating-linear-gradient(90deg,#8a6a4a 0 8px,#6f5238 8px 9px)',
     stucco: 'radial-gradient(#e9e2d4 1px,#d9d0bd 2px) 0 0/5px 5px',
     brick: 'repeating-linear-gradient(0deg,#9c4a34 0 9px,#d8cfc4 9px 11px)',

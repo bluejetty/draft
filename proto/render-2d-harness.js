@@ -1683,7 +1683,8 @@ suite('shapeHatches', 'the five fills jb named, the dot screen, and the eight fi
     ids.slice(6, 14).join(','), 'siding_h,siding_v_bb,shake,ledgestone,ashlar,roundstone,fieldstone,brick');
   expect('then CONC and GRASS, scattered marks (jb, 20 Dec 2026)',
     ids.slice(14, 16).join(','), 'conc,grass');
-  expect('then DIAGONAL lines (jb, 27 Dec 2026)', ids.slice(16).join(','), 'diagonal');
+  expect('then DIAGONAL lines (jb, 27 Dec 2026)', ids.slice(16, 17).join(','), 'diagonal');
+  expect('then STEEL, the siding and roofing seams (jb, 2 Jan 2027)', ids.slice(17).join(','), 'steel_v');
   expect('BLACK is black ink, not a skin role', H[0].fill, '#000000');
   expect('WHITE is opaque paper', H.find(h => h.id === 'white').fill, '#ffffff');
   expect('TRANSPARENT fills nothing', H.find(h => h.id === 'transparent').fill, null);

@@ -149,6 +149,13 @@ if (!window.DraftWallTypes) {
         { key: 'boardIn', label: 'Board', in: 12 },
         { key: 'battenIn', label: 'Batten', in: 2 },
       ]) },
+    // STEEL SIDING (jb, 2 Jan 2027: "pfm steel roof, and could also use that
+    // hatch for walls too"): the roof's standing seam stood up on a wall, a
+    // pan with one seam line between it and the next. The pan is the number
+    // roof-types.js gives PFM, so a steel roof and a steel wall match.
+    { id: 'steel_v', label: 'V. Steel Siding (PFM)', pattern: 'seam', axis: 'vertical',
+      thicknessIn: 0.5,
+      params: Object.freeze([{ key: 'panIn', label: 'Pan', in: 16 }]) },
     // Lap siding: courses running across, one line per joint. Movie: *"make
     // default 4\" but allow them to change it (then we don't need multiple
     // types)"* -- so his 6" and 8" are this row with one field edited.

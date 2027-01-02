@@ -184,6 +184,14 @@ function run(win) {
     longRun('siding_v_bb', true), 'every run over 2 ft is vertical');
   check('and H. Siding laps ACROSS, which is what lap siding is',
     longRun('siding_h', false), 'every run over 2 ft is horizontal');
+  // STEEL SIDING (jb, 2 Jan 2027): single seams, one pan apart, nothing across.
+  check('steel siding is single seams standing up, a 16" pan apart',
+    (() => {
+      const segs = segments(draw(by('steel_v')));
+      const xs = segs.map(s => s.a.x).sort((a, b) => a - b);
+      return segs.length > 2 && segs.every(vertical)
+        && xs.slice(1).every((x, i) => Math.abs(x - xs[i] - 16 / 12 * PX_PER_FT) < 0.35);
+    })(), `${segments(draw(by('steel_v'))).length} seams`);
   // AND THE PAIRING IS WHAT TELLS THEM APART, not merely the direction: a
   // batten sits a couple of inches off its board, so B&B draws close PAIRS at
   // a wide interval where lap siding draws evenly spaced singles.
@@ -506,6 +514,8 @@ const MUTATIONS = [
       }`, `      for (let x = box.x0 + step; x < box.x1; x += step) {
         ctx.moveTo(x, box.yTop); ctx.lineTo(x, box.yBottom);
       }`)],
+  ['steel siding draws its seams in the wrong place, a board and batten apart',
+    s => sub(s, "paramOf(finish, 'panIn', 16)", "paramOf(finish, 'boardIn', 12)")],
   ['board and batten is laid flat, the same ninety degrees the other way',
     s => sub(s, `      for (let x = box.x0 + board; x < box.x1; x += board) {
         ctx.moveTo(x, box.yTop);

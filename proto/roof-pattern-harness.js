@@ -184,6 +184,23 @@ function run(win) {
   check('and corrugated lays nothing across either -- a panel has no courses',
     courses(rib.segs).length === 0, `${courses(rib.segs).length} across`);
 
+  // ── THE THREE FLAT ONES (jb, 2 Jan 2027) ──────────────────────────────
+  const sheets = ['membrane', 'torch_on'].map(id => draw(id).segs);
+  check('a membrane is one lap up the slope on a 15 ft roof, at 10 ft',
+    rakes(sheets[0]).length === 1 && Math.abs(inFrame(FLAT, rakes(sheets[0])[0].a).s - 10 * PX) < 1,
+    sheets.map(s => rakes(s).length).join(' / '));
+  check('and torch-on laps every 3 ft, wider than a steel pan',
+    Math.abs(spacing(sheets[1]) - 3 * PX) < 1 && courses(sheets[1]).length === 0,
+    `${spacing(sheets[1]).toFixed(0)}px`);
+  const specks = draw('tar_gravel').segs;
+  const lengths = specks.map(g => Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y));
+  check('tar and gravel is flecks, hundreds of them and none a line',
+    specks.length > 300 && Math.max(...lengths) < 3, `${specks.length} flecks`);
+  check('and they land inside the roof, in the same places twice',
+    specks.every(g => [g.a, g.b].every(p => { const q = inFrame(FLAT, p);
+      return q.s >= -EPS && q.s <= FLAT.wide + EPS && q.t >= -EPS && q.t <= FLAT.high + EPS; }))
+      && JSON.stringify(specks) === JSON.stringify(draw('tar_gravel').segs), 'yes');
+
   // ── THE PAIR THE TABLE KEEPS SEVEN PICTURES FOR ───────────────────────
   //
   // The pressed metal panel is a MODULE, installed in line. Slate is a small
@@ -551,6 +568,12 @@ const MUTATIONS = [
   ['an unknown pattern draws a default instead of declining',
     s => sub(s, F, '    if (!pattern) return false;', '    if (!pattern) return true;')],
 
+  ['a wide sheet skips the gate, so a thumbnail shows its laps',
+    s => sub(s, F, 'if (Math.min(pan, upFt(frame, 16)) < minPx) return;', 'if (pan < minPx) return;')],
+  ['the gravel is random, so the roof shimmers on every repaint',
+    s => sub(s, F, 'const s = (c + jitter(c, r)) * cell', 'const s = (c + Math.random()) * cell')],
+  ['the gravel runs together into lines',
+    s => sub(s, F, 'course(ctx, frame, t, s, s + fleck);', 'course(ctx, frame, t, s, s + cell);')],
   ['a standing seam grows courses, so it is drawn as a metal panel',
     s => sub(s, F, "      for (let s = pan; s < frame.wide; s += pan) rake(ctx, frame, s);",
       '      for (let s = pan; s < frame.wide; s += pan) rake(ctx, frame, s);\n'
