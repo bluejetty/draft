@@ -26,7 +26,7 @@
     ['stud', 'PLAIN (WALL)'], ['concrete', 'CONCRETE'], ['insulation', 'BATT INSULATION'],
     ['white', 'WHITE'], ['lightgrey', 'LIGHT GREY'], ['grey', 'GREY'], ['black', 'BLACK'],
     ['transparent', 'NONE (CLEAR)'], ['dots', 'DOTS 25%'],
-    ['siding_h', 'H. SIDING'], ['siding_v_bb', 'V. SIDING'], ['shake', 'CEDAR SHAKE'],
+    ['siding_h', 'H. SIDING'], ['siding_v_bb', 'V. SIDING'], ['steel_v', 'STEEL SIDING'], ['shake', 'CEDAR SHAKE'],
     ['ledgestone', 'LEDGESTONE'], ['ashlar', 'ASHLAR'], ['roundstone', 'ROUNDSTONE'],
     ['fieldstone', 'FIELDSTONE'], ['brick', 'BRICK'],
   ]);

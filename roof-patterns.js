@@ -1,7 +1,7 @@
 // THE ROOFING MATERIALS, DRAWN.
 //
-// roof-types.js names the ten and says what varies about each; this draws the
-// seven pictures they share. Kept apart from cut-view.js for the reason
+// roof-types.js names the materials and says what varies about each; this draws
+// the eight pictures they share. Kept apart from cut-view.js for the reason
 // finish-patterns.js is: a hatch is a drawing decision that belongs beside the
 // table naming it, and the elevation painter is long enough.
 //
@@ -110,7 +110,7 @@ if (!window.DraftRoofPatterns) {
     return out;
   };
 
-  // ── THE SEVEN PICTURES ────────────────────────────────────────────────
+  // ── THE EIGHT PICTURES ────────────────────────────────────────────────
   const PATTERNS = {
     // ASPHALT. Courses, and a slit at every tab -- and the slits STAGGER half
     // a tab each course, which is the whole of what tells a shingle roof from
@@ -142,7 +142,9 @@ if (!window.DraftRoofPatterns) {
     // roof does not have.
     seam: (ctx, frame, roofing) => {
       const pan = upFt(frame, paramOf(roofing, 'panIn', 16));
-      if (pan < minPx) return;
+      // A WIDE SHEET (membrane, torch-on) gates where a 16" pan does: a
+      // thumbnail shows no roof hatch, however far apart the laps are.
+      if (Math.min(pan, upFt(frame, 16)) < minPx) return;
       ctx.beginPath();
       for (let s = pan; s < frame.wide; s += pan) rake(ctx, frame, s);
       ctx.stroke();
@@ -229,6 +231,27 @@ if (!window.DraftRoofPatterns) {
         if (cover < minPx) continue;
         for (let s = cover / 2; s < frame.wide; s += cover) {
           rake(ctx, frame, s, c.from, c.top);
+        }
+      }
+      ctx.stroke();
+    },
+
+    // TAR AND GRAVEL (jb, 2 Jan 2027): a light speckle, one short fleck to a
+    // cell with some cells bare, hashed like the shake's joints so it is the
+    // same speckle on every repaint.
+    gravel: (ctx, frame, roofing) => {
+      const cell = upFt(frame, paramOf(roofing, 'stoneIn', 4));
+      if (cell < minPx) return;
+      const cols = Math.ceil(frame.wide / cell), rows = Math.ceil(frame.high / cell);
+      if (cols * rows > 120000) return;
+      const fleck = Math.max(0.8, Math.min(1.8, cell * 0.16));
+      ctx.beginPath();
+      for (let r = 0; r < rows; r += 1) {
+        for (let c = 0; c < cols; c += 1) {
+          if (jitter(c * 3 + 1, r * 7 + 2) < 0.3) continue;
+          const s = (c + jitter(c, r)) * cell, t = (r + jitter(r, c + 5)) * cell;
+          if (s + fleck > frame.wide || t > frame.high) continue;
+          course(ctx, frame, t, s, s + fleck);
         }
       }
       ctx.stroke();

@@ -229,6 +229,13 @@
         const shade = xx > 0 && Math.abs(xx) > batten / 2 && Math.abs(xx) < batten / 2 + 0.05 ? 0.12 : 0;
         return ink(1 - 0.4 * cov - shade, fadeFor(board, px));
       }
+      case 'seam': {
+        // Steel siding: a thin raised seam, its shadow on one side.
+        const pan = param(finish, 'panIn', 16);
+        const xx = mod(s + pan / 2, pan) - pan / 2;   // signed, from the nearest seam
+        const shade = xx > 0.03 && xx < 0.1 ? 0.16 : 0;
+        return ink(1 - 0.42 * cover(Math.abs(xx) - 0.02, 0.02, px) - shade, fadeFor(pan, px));
+      }
       case 'shake': {
         const exp = param(finish, 'exposureIn', 7);
         const c = courses(s, y, exp, 0.6, 0.025, wrap, px, 11, pxY);
@@ -346,6 +353,7 @@
       case 'round': case 'field': { const S = P('stoneIn', finish.pattern === 'field' ? 12 : 8) + P('jointIn', 1); return { w: S * 8, h: S * 8, wrap: { cols: 8, rows: 8 } }; }
       case 'lines': { const E = P('exposureIn', 4); return { w: 2, h: E * 6, wrap: null }; }
       case 'batten': { const B = P('boardIn', 12); return { w: B * 4, h: 2, wrap: null }; }
+      case 'seam': { const B = P('panIn', 16); return { w: B * 3, h: 2, wrap: null }; }
       case 'shake': { const E = P('exposureIn', 7); return { w: 0.6 * 12, h: E * 12, wrap: { cols: 12, rows: 12 } }; }
       case 'soil': { const T = 6 * Math.SQRT2 * 3.28 / 12; return { w: T, h: T, wrap: null }; }
       case 'vented': { const S = P('stripIn', 12); return { w: S * 2, h: P('holePitchIn', 1) * 12, wrap: null }; }

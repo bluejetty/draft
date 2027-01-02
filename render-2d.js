@@ -1027,6 +1027,8 @@ if (!window.DraftRender2D) {
     // DIAGONAL LINES (jb, 27 Dec 2026: "a 'hatch' type with diagonal lines
     // spaced and allow one of the obj prop to change the spaceing").
     Object.freeze({ id: 'diagonal',    label: 'DIAGONAL',    fill: null, lines: true }),
+    // STEEL SIDING / ROOFING (jb, 2 Jan 2027), as the elevations draw it.
+    Object.freeze({ id: 'steel_v',     label: 'STEEL',       fill: null, finish: 'steel_v' }),
   ]);
   function shapeHatchOf(id) {
     return SHAPE_HATCHES.find(h => h.id === String(id ?? '')) || null;

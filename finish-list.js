@@ -43,7 +43,7 @@
   const NATURAL = Object.freeze({
     stucco: '#f6f6f3', stucco_dark: '#807e7a', siding_v_bb: '#f6f6f3', siding_h: '#f6f6f3',
     shake: '#a88864', ledgestone: '#70767c', ashlar: '#80858a', roundstone: '#767a80',
-    fieldstone: '#686e74', brick: '#a65842', pfm: '#f6f6f3',
+    fieldstone: '#686e74', brick: '#a65842', pfm: '#f6f6f3', steel_v: '#3c4046',
   });
   const naturalColour = id => NATURAL[id] || NATURAL.stucco;
 
