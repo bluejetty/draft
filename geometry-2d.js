@@ -2446,9 +2446,14 @@ const roofGableWallBands = roof => {
   const inLine = i => { const me = dirOf(i); return !!me && [i - 1, i + 1].some(k => { const o = dirOf(k); return o && Math.abs(me.x * o.z - me.z * o.x) < 1e-6 && me.x * o.x + me.z * o.z > 0; }); };
   const area = pts.reduce((sum, p, i) => sum + (p.x * P(i + 1).z - P(i + 1).x * p.z), 0);
   const sign = area > 0 ? 1 : -1;
+  // A PARAPET EDGE (jb, 2 Jan 2027) bands as the parapet itself, the wall
+  // the plan sees from above; any gable or eave wall is under it.
+  const parapets = new Map(roofParapets(roof).map(p => [p.index, p]));
   return pts.map((_, index) => {
     const kind = Array.isArray(roof.edges) ? roof.edges[index] : null;
     const eave = !!roofEaveWallOn(roof, index);
+    const pp = parapets.get(index);
+    if (pp) return { index, a: pp.a, b: pp.b, open: false, eave: kind !== 'gable', parapet: true, onPlan: true, quad: pp.quad };
     if (kind !== 'gable' && !eave) return null;
     let a = ring && ring[index], b = ring && ring[(index + 1) % n];
     if (inLine(index)) { const own = roofEdgeWallLine(pts, overs, index); if (own) { a = own.a; b = own.b; } }
@@ -2472,6 +2477,67 @@ const roofGableThickFt = (roof, i) => {
   const e = roofGableWallOf(roof, i);
   const v = e ? Number(e.thick) : NaN;
   return (Number.isFinite(v) && v > 0 ? v : GABLE_WALL_THICK_IN) / 12;
+};
+// PARAPETS (jb, 2 Jan 2027: "parapets and drains also a good idea"). A wall
+// standing up past the roof at its edge, on any eave or gable edge, kept in
+// the same per-edge entry as `parapet`, inches above the roof; the entry's
+// `thick` is its thickness. Its outside face is the roof edge and it runs in
+// from there. LEVEL ALL ROUND: the height is over the highest the roof
+// reaches along any of its parapet edges, so a roof falling 1/4" in 12
+// behind them does not slope their tops.
+const PARAPET_IN = 24;
+const PARAPET_MAX_IN = 120;
+const PARAPET_CAP_IN = 3;          // the cap flashing's face
+const PARAPET_CAP_OUT_IN = 0.75;   // and how far it stands off the wall
+const roofParapetIn = (roof, i) => {
+  const kind = Array.isArray(roof?.edges) ? roof.edges[i] : null;
+  if (kind === 'sloped' || kind === 'joint' || kind === 'flush') return 0;
+  const e = roofGableWallOf(roof, i);
+  const v = e ? Number(e.parapet) : NaN;
+  return Number.isFinite(v) && v > 0 ? v : 0;
+};
+// One per parapet edge: its outside face a-b, its inside face ia-ib, `out`
+// (unit, away from the roof), `free` whether each end stands with no parapet
+// round the corner, and heights in feet off the roof's EAVE line: `low` the
+// lowest the roof comes to along it, `top` the parapet's own top. `cap` is
+// the flashing's ring, a little bigger all round.
+const roofParapets = roof => {
+  const pts = ((roof && roof.points) || []).map(p => ({ x: p.x, z: p.z }));
+  const n = pts.length;
+  if (n < 3) return [];
+  const high = pts.map((_, i) => roofParapetIn(roof, i) / 12);
+  if (!high.some(v => v > 0)) return [];
+  const area = pts.reduce((sum, p, i) => sum + p.x * pts[(i + 1) % n].z - pts[(i + 1) % n].x * p.z, 0);
+  const sign = area > 0 ? 1 : -1;
+  const thick = pts.map((_, i) => (high[i] ? roofGableThickFt(roof, i) : 0));
+  const lip = PARAPET_CAP_OUT_IN / 12;
+  const capIn = thick.map(t => (t ? t + lip : 0)), capOut = thick.map(t => (t ? -lip : 0));
+  const faces = roofFaces(roof, roofSkeleton(roof));
+  const out = [];
+  pts.forEach((a, i) => {
+    if (!high[i]) return;
+    const b = pts[(i + 1) % n];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (!(len > 1e-6)) return;
+    const inw = { x: -(b.z - a.z) / len * sign, z: (b.x - a.x) / len * sign };
+    const inner = roofEdgeWallLine(pts, thick, i);
+    const capA = roofEdgeWallLine(pts, capOut, i), capB = roofEdgeWallLine(pts, capIn, i);
+    if (!inner || !capA || !capB) return;
+    const rises = [];
+    const steps = Math.max(8, Math.min(64, Math.ceil(len)));
+    for (let k = 0; k <= steps; k += 1) {
+      const t = Math.min(1 - 1e-4, Math.max(1e-4, k / steps));
+      const r = roofRiseAt(roof, { x: a.x + (b.x - a.x) * t + inw.x * 1e-3, z: a.z + (b.z - a.z) * t + inw.z * 1e-3 }, faces);
+      if (r != null) rises.push(r);
+    }
+    out.push({ index: i, a, b, ia: inner.a, ib: inner.b, out: { x: -inw.x, z: -inw.z },
+      free: [!high[(i - 1 + n) % n], !high[(i + 1) % n]],
+      quad: [a, b, inner.b, inner.a], cap: [capA.a, capA.b, capB.b, capB.a],
+      heightFt: high[i], thickFt: thick[i],
+      low: rises.length ? Math.min(...rises) : 0, high: rises.length ? Math.max(...rises) : 0 });
+  });
+  const level = out.length ? Math.max(...out.map(p => p.high)) : 0;
+  return out.map(p => ({ ...p, top: level + p.heightFt }));
 };
 // A ROOF'S SOFFIT HEIGHT (jb, 4 Dec 2026), feet from the bottom of its
 // fascia (+ lifts, - drops), or null where none is set: then each soffit
@@ -6358,6 +6424,11 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     roofGableBottomFt,
     roofGableThickFt,
     roofGableWallBands,
+    roofParapets,
+    roofParapetIn,
+    PARAPET_IN,
+    PARAPET_MAX_IN,
+    PARAPET_CAP_IN,
     roofSoffitLiftFt,
     cutRoofSegment,
     roofFaceRise,

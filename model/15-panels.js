@@ -6168,6 +6168,73 @@
     row.title = 'Draw this wall on the ROOF and CEILING plans and the ROOF PLAN sheet';
     return row;
   };
+  // ── PARAPET (jb, 2 Jan 2027: "parapets and drains also a good idea") ────
+  // A wall up past the roof at this edge, or at every edge at once. Its
+  // outside is the wall under it carried on up, so putting one on takes that
+  // edge's overhang to nothing. geometry-2d roofParapets.
+  const parapetRows = (box, lone, index, again) => {
+    const G2 = window.DraftGeometry2D;
+    const F = window.DraftFormatters;
+    const can = (roof, i) => ['eave', 'gable'].includes(roofEdgeKind(roof.edges?.[i]));
+    const high = G2.roofParapetIn(lone, index);
+    const turn = (which, inches) => {
+      const refusal = editRoofs([lone], roof => {
+        const hit = roof.points.map((_, i) => can(roof, i) && (which == null || i === which));
+        if (inches) {
+          const overs = roofOverhangs(roof);
+          if (overs.some((v, i) => hit[i] && v > 1e-9)) {
+            const no = setRoofOverhangs(roof, overs.map((v, i) => (hit[i] ? 0 : v)));
+            if (no) return no;
+          }
+        }
+        hit.forEach((yes, i) => { if (yes) setRoofGableWall(roof, i, { parapet: inches || null }); });
+        if (!roof.points.some((_, i) => G2.roofParapetIn(roof, i))) delete roof.capColor;
+        roof.follows = 'none';
+        return null;
+      });
+      sayOnStrip(refusal || (inches
+        ? `PARAPET ${F.formatArchitecturalInches(inches)} above the roof ${which == null ? 'on every edge' : 'on this edge'} -- the wall carries on up, with a cap flashing.`
+        : `PARAPET OFF ${which == null ? 'on every edge' : 'on this edge'}.`));
+      again();
+    };
+    const row = propRow('PARAPET', [['on', 'ON'], ['off', 'OFF']], high ? 'on' : 'off', id => {
+      if ((id === 'on') === !!high) return;
+      turn(index, id === 'on' ? G2.PARAPET_IN : 0);
+    });
+    row.dataset.parapet = '';
+    row.title = 'The wall under this edge carries on up past the roof, level all round';
+    box.append(row);
+    if (!high) return;
+    const tall = propField('PARAPET HEIGHT ABOVE ROOF', high / 12, ft => {
+      const v = Math.round(ft * 12 * 1000) / 1000;
+      if (!(v >= 1 && v <= G2.PARAPET_MAX_IN)) return `A parapet stands from 1" to ${G2.PARAPET_MAX_IN / 12}' above the roof.`;
+      editRoofs([lone], roof => { setRoofGableWall(roof, index, { parapet: v }); return null; });
+      return null;
+    }, again);
+    tall.dataset.parapetHeight = '';
+    tall.title = 'Above the highest the roof comes to along its parapets';
+    box.append(tall);
+    const chips = document.createElement('div');
+    chips.className = 'props-row';
+    [['ALL EDGES', 'parapetAll', high, 'This parapet on every edge of the roof'], ['NONE', 'parapetNone', 0, 'Take the parapet off every edge']].forEach(([word, key, v, title]) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'sel-chip'; b.dataset[key] = ''; b.textContent = word; b.title = title;
+      b.addEventListener('click', () => turn(null, v));
+      chips.append(b);
+    });
+    box.append(chips);
+    const colours = window.DraftWallTypes ? window.DraftWallTypes.fasciaColoursFor('pfm') : [];
+    if (colours.length) {
+      const now = lone.capColor || '';
+      const pick = propRow('CAP FLASHING', colours.map(([name, hex]) => [hex, name.toUpperCase()]),
+        now || (window.DraftWallTypes.fasciaColourOf ? window.DraftWallTypes.fasciaColourOf(lone) : '#ffffff'), hex => {
+          editRoofs([lone], roof => { roof.capColor = hex; return null; });
+          again();
+        });
+      pick.dataset.parapetCap = '';
+      box.append(pick);
+    }
+  };
   const eaveWallRows = (box, lone, index, again) => {
     const G2 = window.DraftGeometry2D;
     const F = window.DraftFormatters;
@@ -7883,6 +7950,7 @@
           });
           again();
         }));
+        if (kind === 'gable' || kind === 'eave') parapetRows(box, lone, index, again);
         // THE WALL ON THIS EDGE (jb, 29 Nov 2026): a gable wall or a side
         // wall, picked by its edge or by its own line on the roof plan.
         if (kind === 'gable' || kind === 'eave') {
