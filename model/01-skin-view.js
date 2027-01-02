@@ -2360,6 +2360,11 @@
       const lower = roof.drawnOn != null && activeLevelId() === ROOF_LEVEL_ID;
       if (lower) lowered += 1;
       const env = paintEnv();
+      // THE ROOFING HATCHED, on the ROOF plan (jb, 2 Jan 2027).
+      if (roof.planHatch === true && activeLevelId() === ROOF_LEVEL_ID && window.DraftRoofVents) {
+        env.roofHatch = (c, s, r) => window.DraftRoofVents.drawHatch(c, s, r, G.roofFaces(r, G.roofSkeleton(r)),
+          { ink: skin['draw-wall-edge'] || skin['draw-line'], minSpacingPx: 3 });
+      }
       R.drawRoof2D(ctx, toS, roof, b && b.exclude.length ? { exclude: b.exclude } : {},
         lower ? { ...env, colors: { ...env.colors, roof: skin['draw-roof-lower'] } } : env);
     });

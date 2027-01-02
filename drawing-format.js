@@ -1981,6 +1981,11 @@ if (!window.DraftDrawingFormat) {
         // ITS COLOUR (jb, 29 Nov 2026), '#rrggbb'; absent is white.
         ...(typeof roof?.fasciaColor === 'string' && /^#[0-9a-f]{6}$/i.test(roof.fasciaColor)
           ? { fasciaColor: roof.fasciaColor.toLowerCase() } : {}),
+        // ITS ROOFING HATCHED ON THE ROOF PLAN, and THE SLOPE ARROWS there
+        // (jb, 2 Jan 2027, roof-vents.js); absent is no hatch, and arrows
+        // only where a drain or scupper asks for them.
+        ...(roof?.planHatch === true ? { planHatch: true } : {}),
+        ...(['off', 'roof', 'drains'].includes(roof?.slopeArrows) ? { slopeArrows: roof.slopeArrows } : {}),
         // ITS PARAPET CAP FLASHING'S COLOUR (jb, 2 Jan 2027); absent is the
         // fascia's colour.
         ...(typeof roof?.capColor === 'string' && /^#[0-9a-f]{6}$/i.test(roof.capColor)

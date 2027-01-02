@@ -593,13 +593,25 @@ if (!window.DraftRender2D) {
       });
       ctx.clip('evenodd');
     }
-    ctx.beginPath();
-    pts.forEach((pt, index) => (index ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y)));
-    ctx.closePath();
-    [...holes, ...jogHoles].forEach(hole => {
-      hole.forEach((pt, index) => (index ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y)));
+    const traceSheet = () => {
+      ctx.beginPath();
+      pts.forEach((pt, index) => (index ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y)));
       ctx.closePath();
-    });
+      [...holes, ...jogHoles].forEach(hole => {
+        hole.forEach((pt, index) => (index ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y)));
+        ctx.closePath();
+      });
+    };
+    // ITS ROOFING'S HATCH (jb, 2 Jan 2027), under every line, and out of its
+    // holes. The page hands the painter (roof-vents.js drawHatch).
+    if (env.roofHatch && roof.planHatch === true && !referenceColor) {
+      ctx.save();
+      traceSheet();
+      ctx.clip('evenodd');
+      env.roofHatch(ctx, toS, roof);
+      ctx.restore();
+    }
+    traceSheet();
     // draw-roof carries the outline; the wash is the same colour at 0.07.
     // The fallbacks are the DAY values, matching drawOrigin2D's convention --
     // a page that forgets the key gets a sane drawing rather than none, and

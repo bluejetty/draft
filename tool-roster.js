@@ -139,6 +139,10 @@
     // probably add more later"): it pops out of the ROOF key (model/34,
     // ROOF_POP_CHOICES), so it is in no group, as BUILDING AREA TAG is.
     { id: 'roofvent',     name: 'ROOF VENT',    group: null,    kind: 'contextual', command: null },
+    // ROOF DRAIN and SCUPPER (jb, 2 Jan 2027: "parapets and drains also a good
+    // idea"), out of the same ROOF key pop-up (model/34).
+    { id: 'roofdrain',    name: 'ROOF DRAIN',   group: null,    kind: 'contextual', command: null },
+    { id: 'roofscupper',  name: 'SCUPPER',      group: null,    kind: 'contextual', command: null },
     // OUTLINE HAS A KEY AND NO BUTTON, which is not an oversight in this list
     // -- it is what the old page is. MODEL.dc.html's own column is these
     // seventeen and no more (:24035), while `outline` is a live activeTool

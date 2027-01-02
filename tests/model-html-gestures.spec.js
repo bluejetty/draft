@@ -1110,7 +1110,8 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // THE ROOF KEY'S POP-UP (jb, 13 Dec 2026: "put the roof vent
             // button as a subbutton of the roof button"): ROOF, and ROOF VENT,
             // which lost its own key (model/34), so no absence row moves.
-            'ROOF', 'ROOF VENT',
+            // ...and ROOF DRAIN and SCUPPER under them (jb, 2 Jan 2027).
+            'ROOF', 'ROOF VENT', 'ROOF DRAIN', 'SCUPPER',
             // THE RIGID KEY'S POP-UP (jb, 22 Dec 2026: "when it is scrolled
             // over they can choose which type of insulation they would like -
             // underslab / footing / foundation wall"): each adds that rigid

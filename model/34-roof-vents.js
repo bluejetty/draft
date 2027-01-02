@@ -37,6 +37,48 @@
     const k = roof.edges && roof.edges[i];
     return k === 'joint' ? 'joint' : (k === 'gable' ? 'gable' : 'eave');
   };
+  // ── A DRAIN OR A SCUPPER (jb, 2 Jan 2027) ───────────────────────────────
+  const WALLS_IN = (roof, i) => {
+    const G = RV_G();
+    return G.roofParapetIn && G.roofParapetIn(roof, i) && G.roofGableThickFt ? G.roofGableThickFt(roof, i) * 12 : 5.5;
+  };
+  const shownRoofs = () => roofs().filter(r => (r.points || []).length >= 3);
+  // The record a click at `p` would put down, or null with why in `.no`.
+  const drainFor = (p, kind) => {
+    const K = RVX(), list = shownRoofs();
+    if (kind === 'scupper') {
+      const seat = K.scupperSeat(list, p, K.DRAIN_IN, WALLS_IN);
+      if (!seat || seat.d > Math.max(2, RV_REACH_PX / rvPxPerFt())) return { no: 'SCUPPER: click by a roof edge.' };
+      return { kind, sizeIn: K.DRAIN_IN, deepIn: seat.deepIn, point: seat.point, rot: seat.rot, roofId: String(seat.roof.id || '') };
+    }
+    const roof = list.slice().reverse().find(r => K.inRing(r.points, p));
+    if (!roof) return { no: 'ROOF DRAIN: click on a roof.' };
+    const a = roof.points[0], b = roof.points[1];
+    return { kind, sizeIn: K.DRAIN_IN, point: { x: Math.round(p.x * 192) / 192, z: Math.round(p.z * 192) / 192 },
+      rot: Math.atan2(b.z - a.z, b.x - a.x), roofId: String(roof.id || '') };
+  };
+  const placeDrain = (p, kind) => {
+    const name = RVX().WORDS[kind];
+    if (!rvViewOk()) { sayOnStrip(`${name} goes on the ROOF plan.`); return; }
+    const got = drainFor(p, kind);
+    if (got.no) { sayOnStrip(got.no); return; }
+    drawing.roofVents = Array.isArray(drawing.roofVents) ? drawing.roofVents : [];
+    const item = { id: newDrawingItemId('roofvent'), levelId: ROOF_LEVEL_ID, ...got };
+    drawing.roofVents.push(item);
+    undoStack.push({ kind: 'replace-items', list: drawing.roofVents, added: [item], removed: [] });
+    markDirty();
+    sayOnStrip(kind === 'drain'
+      ? 'ROOF DRAIN down. Best out between the columns, where the roof sags, and clear of the beams. Pick it to drag it or size it.'
+      : 'SCUPPER down, through the wall at that edge. Pick it to slide it along or size it.');
+    paint();
+  };
+  // A scupper stays in its wall: seated again at the edge nearest it.
+  const rvReseat = item => {
+    if (RVX().kindOfItem(item) !== 'scupper') return;
+    const seat = RVX().scupperSeat(shownRoofs(), item.point, item.sizeIn, WALLS_IN);
+    if (!seat) return;
+    Object.assign(item, { point: seat.point, rot: seat.rot, deepIn: seat.deepIn, roofId: String(seat.roof.id || '') });
+  };
   const rvRidges = () => {
     const G = RV_G();
     const seen = new Map();
@@ -127,6 +169,16 @@
     paint();
   };
   toolListeners.push(next => {
+    if (next !== 'roofdrain' && next !== 'roofscupper') return;
+    const name = next === 'roofdrain' ? 'ROOF DRAIN' : 'SCUPPER';
+    if (!rvViewOk()) {
+      sayOnStrip(`${name} goes on the ROOF plan -- go to it first.`);
+      setTimeout(() => { if (activeTool === next) setTool(RESTING_TOOL); }, 0);
+      return;
+    }
+    sayOnStrip(next === 'roofdrain' ? 'ROOF DRAIN: click where it goes on the roof.' : 'SCUPPER: click by a roof edge.');
+  });
+  toolListeners.push(next => {
     if (next !== 'roofvent') return;
     if (!rvViewOk()) {
       sayOnStrip('ROOF VENT goes on the ROOF plan -- go to it first.');
@@ -148,15 +200,16 @@
     const says = [];
     if (rvViewOk()) {
       const ink = skin['draw-wall-edge'] || skin['ink-primary'] || '#222';
+      const look = { ink, paper: skin['surface-page'] || '#ffffff', scale: textInk(), font: paintEnv().labelFont };
+      const G = RV_G(), marks = rvList();
+      shownRoofs().forEach(roof => {
+        if (RVX().arrowsMode(roof, marks) === 'off') return;
+        RVX().drawArrows(c, toS, RVX().arrows(roof, G.roofFaces(roof, G.roofSkeleton(roof)), marks), look);
+      });
       rvList().forEach(v => {
         const ring = RVX().corners(v);
         c.save();
-        rvPath(c, ring);
-        c.fillStyle = skin['surface-page'] || '#ffffff';
-        c.fill();
-        c.strokeStyle = ink;
-        c.lineWidth = 1.25;
-        c.stroke();
+        RVX().drawItem(c, toS, v, { ...look, scale: 1 });
         if (rvPicked(v)) {
           c.strokeStyle = typeof selectInk === 'function' ? selectInk() : (skin['draw-selected'] || '#d4500a');
           c.globalAlpha = 0.55;
@@ -166,8 +219,18 @@
           c.stroke();
         }
         c.restore();
-        says.push({ id: v.id, x: v.point.x, z: v.point.z, ridge: v.ridge || null });
+        says.push({ id: v.id, x: v.point.x, z: v.point.z, ridge: v.ridge || null, ...(v.kind ? { kind: v.kind } : {}) });
       });
+      // A DRAIN OR SCUPPER UNDER THE HAND, faint, before the click.
+      if ((activeTool === 'roofdrain' || activeTool === 'roofscupper') && typeof cursorWorld !== 'undefined' && cursorWorld) {
+        const got = drainFor(cursorWorld, activeTool === 'roofdrain' ? 'drain' : 'scupper');
+        if (!got.no) {
+          c.save();
+          c.globalAlpha = 0.55;
+          RVX().drawItem(c, toS, got, { ...look, scale: 1, ink: skin['draw-selected'] || '#d4500a', font: null });
+          c.restore();
+        }
+      }
       // THE RIDGE UNDER THE HAND lights while the tool is up.
       if (activeTool === 'roofvent' && typeof cursorWorld !== 'undefined' && cursorWorld) {
         const r = ridgeAt(cursorWorld);
@@ -197,7 +260,8 @@
     return rvList().slice().reverse().find(v => {
       const a = -(Number(v.rot) || 0), dx = p.x - v.point.x, dz = p.z - v.point.z;
       const lx = dx * Math.cos(a) - dz * Math.sin(a), lz = dx * Math.sin(a) + dz * Math.cos(a);
-      return Math.abs(lx) <= 0.5 + pad && Math.abs(lz) <= 0.5 + pad;
+      const h = RVX().halfOf(v);
+      return Math.abs(lx) <= h.u + pad && Math.abs(lz) <= h.v + pad;
     }) || null;
   };
 
@@ -222,7 +286,8 @@
     md.vent.point = { x: rvRound(at.x), z: rvRound(at.z) };
     const from = md.from || md.before.point;
     const dx = md.vent.point.x - from.x, dz = md.vent.point.z - from.z;
-    (md.others || []).forEach(o => { o.item.point = { x: rvRound(o.from.x + dx), z: rvRound(o.from.z + dz) }; });
+    (md.others || []).forEach(o => { o.item.point = { x: rvRound(o.from.x + dx), z: rvRound(o.from.z + dz) }; rvReseat(o.item); });
+    rvReseat(md.vent);
   };
   const rvDragEnd = md => {
     const edits = [{ item: md.vent, before: md.before }, ...(md.others || [])]
@@ -231,7 +296,9 @@
     if (!edits.length) return;
     undoStack.push({ kind: 'props', edits });
     markDirty();
-    sayOnStrip(edits.length > 1 ? `${edits.length} ROOF VENTS moved.` : 'ROOF VENT moved.');
+    const one = new Set(edits.map(e => RVX().kindOfItem(e.item)));
+    const word = one.size > 1 ? 'ROOF MARK' : RVX().WORDS[[...one][0]];
+    sayOnStrip(edits.length > 1 ? `${edits.length} ${word}S moved.` : `${word} moved.`);
   };
 
   // ── COPY AND PASTE (jb, 13 Dec 2026: "also can i copy a 'roof vent and
@@ -250,6 +317,7 @@
     const a = Number(raw.rot) || 0;
     const by = nudge ? RV_PASTE_STEP_FT : 0;
     copy.point = { x: rvRound(raw.point.x + Math.cos(a) * by), z: rvRound(raw.point.z + Math.sin(a) * by) };
+    if (by) rvReseat(copy);
     return true;
   };
 
@@ -259,6 +327,38 @@
     if (!vents.length) return null;
     const box = document.createElement('div');
     box.dataset.roofVentPanel = '';
+    // A DRAIN'S OR SCUPPER'S SIZE, and whether it is the overflow one.
+    const kinds = new Set(vents.map(RVX().kindOfItem));
+    if (kinds.size > 1 || !kinds.has('vent')) {
+      const kind = kinds.size === 1 ? [...kinds][0] : null;
+      const own = vents.filter(v => RVX().kindOfItem(v) !== 'vent');
+      const edit = change => {
+        const edits = own.map(item => ({ item, before: JSON.parse(JSON.stringify(item)) }));
+        own.forEach(item => { change(item); rvReseat(item); });
+        const moved = edits.filter(({ item, before }) => JSON.stringify(item) !== JSON.stringify(before));
+        if (moved.length) { undoStack.push({ kind: 'props', edits: moved }); markDirty(); }
+        paint();
+      };
+      const again = () => { if (typeof showSelectionProps === 'function') showSelectionProps(); if (typeof renderObjProp === 'function') renderObjProp(); };
+      const same = own.every(v => v.sizeIn === own[0].sizeIn) ? own[0].sizeIn : null;
+      box.append(numberField(kind === 'scupper' ? 'WIDTH, IN' : 'SIZE, IN', same, RVX().SIZE_MIN_IN, RVX().SIZE_MAX_IN, 0.5, v => {
+        if (v !== null) edit(item => { item.sizeIn = v; });
+        return v === null ? same : v;
+      }, { fractions: true }));
+      const over = own.every(v => v.overflow) ? 'on' : own.some(v => v.overflow) ? null : 'off';
+      const row = propRow('OVERFLOW', [['off', 'NO'], ['on', 'YES']], over, id => {
+        edit(item => { if (id === 'on') item.overflow = true; else delete item.overflow; });
+        again();
+      });
+      row.title = 'The second one, that only runs when the first is plugged';
+      box.append(row);
+      const help = document.createElement('div');
+      help.className = 'sel-help';
+      help.textContent = kind === 'scupper' ? 'DRAG TO SLIDE IT ALONG THE ROOF EDGE, DELETE TO TAKE OFF.'
+        : 'DRAG TO MOVE, DELETE TO TAKE OFF. SLOPE ARROWS: PICK THE ROOF.';
+      box.append(help);
+      return { title: kind ? `${own.length > 1 ? `${own.length} ` : ''}${RVX().WORDS[kind]}${own.length > 1 ? 'S' : ''}` : `${vents.length} ROOF MARKS`, node: box };
+    }
     const d = document.createElement('div');
     d.className = 'sel-help';
     d.textContent = '1\'-0" x 1\'-0" ROOF VENT. DRAG TO MOVE, DELETE TO TAKE OFF. ROOF VENT AGAIN ON THE RIDGE LAYS ITS SET FRESH.';
@@ -267,7 +367,7 @@
   };
 
   window.ModelRoofVents = Object.freeze({
-    all: rvAll, list: rvList, isVent, place: rvPlace, paint: rvPaintAll, at: ventAt, panel: rvPanel,
+    all: rvAll, list: rvList, isVent, place: rvPlace, placeDrain, paint: rvPaintAll, at: ventAt, panel: rvPanel,
     grab: rvGrab, dragTo: rvDragTo, dragEnd: rvDragEnd, footprintOf: rvFootprintOf, ridges: rvRidges, ridgeAt,
     layout: rvLayout, viewOk: rvViewOk, pasted: rvPasted,
   });
@@ -287,6 +387,8 @@
   const ROOF_POP_CHOICES = Object.freeze([
     Object.freeze({ tool: 'roof', label: 'ROOF' }),
     Object.freeze({ tool: 'roofvent', label: 'ROOF VENT' }),
+    Object.freeze({ tool: 'roofdrain', label: 'ROOF DRAIN' }),
+    Object.freeze({ tool: 'roofscupper', label: 'SCUPPER' }),
   ]);
   const ROOF_POP_KEY = '[data-tool-key="roof"]';
   const roofPop = document.createElement('div');
