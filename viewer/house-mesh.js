@@ -4146,7 +4146,7 @@
       const i = decks.findIndex(d => DF.railingsOfDeck(d, [r]).length);
       return i < 0 ? null : { id: String(decks[i].id), no: i + 1 };
     };
-    rps.forEach(({ railing, profile, alt }) => {
+    rps.forEach(({ railing, profile, alt, ring: solidRing }) => {
       const s = profile.spec;
       const a = railing.start, b = railing.end;
       const len = Math.hypot(b.x - a.x, b.z - a.z);
@@ -4164,7 +4164,30 @@
         extrudeProfile(prof, at, -widthFt / 2, widthFt / 2, 'railing', colour, out);
       };
       const handrail = s.kind === 'handrail';
-      if (handrail) rail(profile.topRail, s.handrailIn / 12, s.handrailIn / 12);
+      // A SOLID WALL (jb, 2 Jan 2027): its two faces wear the finish picked,
+      // its ends and top the colour alone; mitred to the wall round a corner.
+      if (profile.solid && solidRing) {
+        const WT = window.DraftWallTypes, id = profile.solid.finish;
+        const textured = !PRINT && id !== 'pfm' && (!WT || !WT.finishTextureOn || WT.finishTextureOn(id));
+        const e = profile.solid.edge, last = e.length - 1, h = profile.solid.thickIn / 24;
+        const side = (i, k) => (i === 0 ? solidRing[k ? 3 : 0] : i === last ? solidRing[k ? 2 : 1]
+          : { x: e[i].x + n.x * (k ? -h : h), z: e[i].z + n.z * (k ? -h : h) });
+        const up = (i, k, y) => ({ x: side(i, k).x, y, z: side(i, k).z });
+        for (let i = 0; i < last; i += 1) {
+          const p = e[i], q = e[i + 1], seams = [true, i === last - 1, true, i === 0];
+          [0, 1].forEach(k => {
+            const from = out.length;
+            facing([up(i, k, p.bottomFt), up(i + 1, k, q.bottomFt), up(i + 1, k, q.topFt), up(i, k, p.topFt)],
+              { x: n.x * (k ? -1 : 1), y: 0, z: n.z * (k ? -1 : 1) }, 'railing', colour, seams, out);
+            out[from].wears = id;
+            if (textured) { out[from].finish = id; out[from].tex = { ax: { x: u.x, z: u.z }, ox: 0, oz: 0 }; }
+          });
+          facing([up(i, 0, p.topFt), up(i + 1, 0, q.topFt), up(i + 1, 1, q.topFt), up(i, 1, p.topFt)], { x: 0, y: 1, z: 0 }, 'railing', colour, null, out);
+          facing([up(i, 0, p.bottomFt), up(i + 1, 0, q.bottomFt), up(i + 1, 1, q.bottomFt), up(i, 1, p.bottomFt)], { x: 0, y: -1, z: 0 }, 'railing', colour, null, out);
+        }
+        [0, last].forEach(i => facing([up(i, 0, e[i].bottomFt), up(i, 1, e[i].bottomFt), up(i, 1, e[i].topFt), up(i, 0, e[i].topFt)],
+          { x: u.x * (i ? 1 : -1), y: 0, z: u.z * (i ? 1 : -1) }, 'railing', colour, null, out));
+      } else if (handrail) rail(profile.topRail, s.handrailIn / 12, s.handrailIn / 12);
       else {
         rail(profile.topRail, s.railWIn / 12, s.railTIn / 12);
         rail(profile.bottomRail, s.railWIn / 12, s.railTIn / 12);

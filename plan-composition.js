@@ -544,7 +544,7 @@ if (!window.DraftPlanComposition) {
       const k = env.inkScale || 1;
       list(env.railings).forEach(({ railing, standing }) => {
         onLayer(ctx, 'A-STR');
-        window.DraftRailings.paintPlan2D(ctx, toS, railing, { standing, ink: '#1d1f20', inkScale: k });
+        window.DraftRailings.paintPlan2D(ctx, toS, railing, { standing, ink: '#1d1f20', inkScale: k, list: list(env.railings).map(r => r.railing) });
       });
       list(env.deckStairs).forEach(({ stair, lay }) => {
         onLayer(ctx, 'A-STR');

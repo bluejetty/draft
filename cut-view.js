@@ -6412,10 +6412,32 @@ if (!window.DraftCutView) {
       // its storey's walls, one only at a corner two guards share.
       const levelWalls = walls.filter(w => w && w.start && w.end && Number(w.levelId) === Number(railing.levelId)
         && (w.view || 'plan') === 'plan');
+      // WHAT A SOLID WALL STANDS ON, all of it on the one thing: the deck or
+      // floor its middle is on, before one it only runs beside (a lower
+      // canopy along a balcony's edge had its wall stepping down to it).
+      const solid = !!(RL.isSolid && RL.isSolid(railing));
+      const solidOn = { deck: null, floor: null };
+      if (solid) {
+        const mid = { x: (railing.start.x + railing.end.x) / 2, z: (railing.start.z + railing.end.z) / 2 };
+        const own = floors.filter(f => f && !deckSet.has(f) && f.view !== 'foundation' && f.structure !== 'slab'
+          && Number(f.levelId) === Number(level.id) && f.points && f.points.length >= 3);
+        solidOn.deck = decks.find(f => pointInPolygon(mid, f.points)) || null;
+        if (!solidOn.deck) solidOn.floor = own.find(f => pointInPolygon(mid, f.points)) || null;
+        if (!solidOn.deck && !solidOn.floor) solidOn.deck = decks.find(f => near(mid, f.points, 0.5)) || null;
+        if (!solidOn.deck && !solidOn.floor) solidOn.floor = own.find(f => near(mid, f.points, 0.5)) || null;
+      }
       const ask = {
         surfaceFt: p => {
+          if (solid) return level.floorTop - (solidOn.deck ? geo().deckSpec(solidOn.deck).dropFt : 0);
           const deck = decks.find(f => pointInPolygon(p, f.points) || near(p, f.points, 0.5));
           return deck ? level.floorTop - geo().deckSpec(deck).dropFt : level.floorTop;
+        },
+        // What a SOLID WALL covers on an edge: the deck's or the floor's
+        // depth. Inside, off every edge, it stands on the floor.
+        coverFt: p => {
+          const { deck, floor } = solidOn;
+          if (deck) return near(p, deck.points, 0.5) ? geo().deckSpec(deck).thickFt : 0;
+          return floor && near(p, floor.points, 0.5) && Number.isFinite(level.floorBottom) ? level.floorTop - level.floorBottom : 0;
         },
         nosingFt: (p, dir) => RL.nosingAt(lines, p, 0.75, dir),
         endOnWall: RL.endOnWallIn ? RL.endOnWallIn(railing, levelWalls, railHalfThickFt) : undefined,
@@ -6428,10 +6450,10 @@ if (!window.DraftCutView) {
       // copy has no drawing to lay it out again). Only its balusters or
       // panels are read.
       let alt = null;
-      if (profile.spec.kind === 'guard') {
+      if (profile.spec.kind === 'guard' && !profile.solid) {
         try { alt = RL.profile({ ...railing, infill: profile.spec.infill === 'glass' ? 'balusters' : 'glass' }, ask); } catch (e) { alt = null; }
       }
-      return { railing, level, profile, alt };
+      return { railing, level, profile, alt, ring: profile.solid ? RL.solidRing(railing, list) : null };
     }).filter(Boolean);
     // A SHARED CORNER'S ONE POST stands as tall as the taller rail it holds:
     // where a level guard meets the top of a stair's, the guard's 3'-6"
@@ -6463,10 +6485,42 @@ if (!window.DraftCutView) {
   // filled with the paper first so a post in front hides the rail behind it;
   // the open spaces between balusters stay open, so the house shows through.
   // `uOf` puts a plan point across the sheet.
-  function paintRailing(ctx, X, Y, pxPerFt, rp, uOf, C, ink, { fill = null } = {}) {
+  function paintRailing(ctx, X, Y, pxPerFt, rp, uOf, C, ink, { fill = null, finishes = false } = {}) {
     const { profile } = rp;
     const s = profile.spec;
     const paper = fill || C.face;
+    // A SOLID WALL: one filled face, its finish's own marks on it.
+    if (profile.solid) {
+      const e = profile.solid.edge;
+      const ring = [...e.map(p => [X(uOf(p)), Y(p.topFt)]), ...e.slice().reverse().map(p => [X(uOf(p)), Y(p.bottomFt)])];
+      // Out to the faces of the wall round each corner it turns.
+      const ends = rp.ring ? rp.ring.map(q => X(uOf(q))) : [];
+      const xs = ring.map(q => q[0]), x0 = Math.min(...xs, ...ends), x1 = Math.max(...xs, ...ends);
+      const lo = Math.min(...xs), hi = Math.max(...xs);
+      ring.forEach(q => { if (q[0] === lo) q[0] = x0; else if (q[0] === hi) q[0] = x1; });
+      if (lo === hi) ring.forEach((q, i) => { q[0] = i < e.length ? (i ? x1 : x0) : (i < ring.length - 1 ? x1 : x0); });
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ring.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.closePath();
+      ctx.fillStyle = paper; ctx.fill();
+      const FP = finishes && window.DraftFinishPatterns, WT = window.DraftWallTypes;
+      if (FP && WT && WT.finishById && x1 - x0 > 2) {
+        ctx.save();
+        ctx.clip();
+        FP.drawFinish(ctx, { x0, x1, yTop: Math.min(...ring.map(q => q[1])), yBottom: Math.max(...ring.map(q => q[1])), pxPerFt },
+          WT.finishById(profile.solid.finish), C);
+        ctx.restore();
+        ctx.beginPath();
+        ring.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+        ctx.closePath();
+      }
+      ctx.strokeStyle = ink; ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
     const box = (u, half, lo, hi) => {
       const x0 = X(u - half), x1 = X(u + half), y0 = Y(hi), y1 = Y(lo);
       const w = Math.max(1, x1 - x0);
@@ -6563,6 +6617,16 @@ if (!window.DraftCutView) {
           };
           ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
           const topFt = at(profile.topRail);
+          // A SOLID WALL cut through: a wall's body, outlined bold.
+          if (profile.solid) {
+            const foot = at(profile.solid.edge.map(p => ({ t: p.t, ft: p.bottomFt })));
+            const half = profile.solid.thickIn / 24, x0 = X(u - half), x1 = X(u + half);
+            ctx.fillStyle = C.face;
+            ctx.fillRect(Math.min(x0, x1), Y(topFt), Math.abs(x1 - x0), Y(foot) - Y(topFt));
+            ctx.strokeRect(Math.min(x0, x1), Y(topFt), Math.abs(x1 - x0), Y(foot) - Y(topFt));
+            says.push({ id: railing.id, cut: true, u: Number(u.toFixed(3)), top: Number(topFt.toFixed(4)), foot: Number(foot.toFixed(4)) });
+            return;
+          }
           const deep = (s.kind === 'handrail' ? s.handrailIn : s.railTIn) / 12;
           const wide = (s.kind === 'handrail' ? s.handrailIn : s.railWIn) / 24;
           if (topFt != null) cutBox(wide, topFt - deep, topFt);
@@ -15336,6 +15400,7 @@ if (!window.DraftCutView) {
         deckPieces.push(...(pieces.length ? pieces : [band]));
       });
     const paintDeckBand = band => {
+      if (band.solid) { band.solid(); return; }   // a SOLID WALL guard, below
       const x0 = X(band.lo), x1 = X(band.hi);
       const yT = Y(band.top), yB = Y(band.bottom);
       // OPAQUE, then the deck's light grey over it (jb: "make that floor
@@ -15353,13 +15418,22 @@ if (!window.DraftCutView) {
     // front of the house laps over its wall, a stair rail inside the house
     // is painted before the wall in front of it and is hidden by it.
     const railingItems = [];
+    const solidBands = [];
     const railingSays = [];
     let railings = [];
     try { railings = railingProfiles(env, stack); } catch (e) { railings = []; }
     railings.forEach(rp => {
       const a = proj(rp.railing.start), b = proj(rp.railing.end);
       if (Math.max(a.u, b.u) < uMin - 0.5 || Math.min(a.u, b.u) > uMax + 0.5) return;
-      railingItems.push({ depth: Math.max(a.d, b.d), go: () => paintRailing(ctx, X, Y, pxPerFt, rp, p => proj(p).u, C, INK) });
+      // A SOLID WALL's face stands out past the deck edge it covers, and the
+      // one seen square on covers the ends of those that turn the corner.
+      const proud = rp.profile.solid ? rp.profile.solid.thickIn / 24 + (Math.abs(a.u - b.u) > 0.5 ? 0.02 : 0.01) : 0;
+      railingItems.push({ depth: Math.max(a.d, b.d) + proud, go: () => paintRailing(ctx, X, Y, pxPerFt, rp, p => proj(p).u, C, INK, { finishes: !!(opts && opts.finishes) }) });
+      if (rp.profile.solid) {
+        const e = rp.profile.solid.edge, us = (rp.ring || [rp.railing.start, rp.railing.end]).map(p => proj(p).u);
+        solidBands.push({ lo: Math.min(...us), hi: Math.max(...us), depth: Math.max(a.d, b.d) + proud, solid: railingItems[railingItems.length - 1].go,
+          bottom: Math.min(...e.map(p => p.bottomFt)), top: Math.max(...e.map(p => p.topFt)) });
+      }
       railingSays.push({ id: rp.railing.id, lo: Number(Math.min(a.u, b.u).toFixed(3)), hi: Number(Math.max(a.u, b.u).toFixed(3)),
         top: Number(Math.max(...rp.profile.topRail.map(p => p.ft)).toFixed(4)),
         posts: rp.profile.posts.length, balusters: rp.profile.balusters.length, panels: (rp.profile.panels || []).length });
@@ -17136,11 +17210,13 @@ if (!window.DraftCutView) {
     // its middle, and a kept cell gives up a pixel on any side an occluder
     // bounds, so that occluder's edge line is left whole. Far decks first,
     // so a nearer deck still laps a farther one.
+    // A SOLID WALL GUARD (jb, 2 Jan 2027) stands on that edge, and is laid
+    // back down the same way, over the deck behind it.
     const deckOccluders = [...allSpans, ...rimBands,
       // The sill plate over the concrete stands with it, as in the stair pass below.
       ...fdnGeoms.map(g => ({ lo: g.lo, hi: g.hi, depth: g.depth, bottom: g.baseE,
         top: g.garage ? g.topE : Math.max(g.topE, fdn.wallTop) }))];
-    deckPieces.slice().sort((a, b) => a.depth - b.depth).forEach(band => {
+    deckPieces.slice().concat(solidBands).sort((a, b) => a.depth - b.depth).forEach(band => {
       const near = deckOccluders.filter(o => o.depth > band.depth + SAME_POINT_FT
         && o.hi > band.lo + SAME_POINT_FT && o.lo < band.hi - SAME_POINT_FT
         && o.top > band.bottom + SAME_POINT_FT && o.bottom < band.top - SAME_POINT_FT);

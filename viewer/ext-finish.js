@@ -114,6 +114,8 @@
   const DFS = () => window.DraftDeckFinishes;
   const SPECIAL = { railing: 'RAILING', decktop: 'DECK FLOOR', deckside: 'DECK SIDES' };
   const RAIL_TYPES = [{ id: 'balusters', label: 'BALUSTERS' }, { id: 'glass', label: 'GLASS' }];
+  // A SOLID WALL has no frame to swap an infill in: that one type, its colour.
+  const RAIL_SOLID = [{ id: 'solid', label: 'SOLID WALL' }];
   const specialMats = cat => (cat === 'railing' ? RAIL_TYPES : cat === 'decktop' ? (DFS() ? DFS().TOPS : [])
     : cat === 'deckside' ? (DFS() ? DFS().SIDES : []) : []);
   const specialColours = (cat, id) => {
@@ -123,7 +125,7 @@
     return (cat === 'decktop' ? D.topById(id) : D.sideById(id)).colours.map(c => c[1]);
   };
   const specialOk = (cat, id) => specialMats(cat).some(m => m.id === id);
-  const specialLabel = (cat, id) => { const m = specialMats(cat).find(q => q.id === id); return m ? m.label : String(id || '').toUpperCase(); };
+  const specialLabel = (cat, id) => { const m = [...specialMats(cat), ...(cat === 'railing' ? RAIL_SOLID : [])].find(q => q.id === id); return m ? m.label : String(id || '').toUpperCase(); };
   const SPECIAL_TILE = {
     balusters: 'repeating-linear-gradient(90deg,#8a6a4a 0 4px,transparent 4px 12px),#6b7a86',
     glass: 'linear-gradient(135deg,#9cc4e4,#6f9cc4 60%,#b9d6ee)',
@@ -285,7 +287,7 @@
       // A railing's faces (both infills) and a deck's two surfaces.
       if (f.railingId != null && (f.kind === 'railing' || f.railGlass)) {
         add(`railing|${f.railingId}`, () => ({ cat: 'railing', name: f.railDeckNo ? `DECK ${f.railDeckNo} · RAILING` : 'RAILING',
-          finish0: f.railInfillNow === 'glass' ? 'glass' : 'balusters',
+          finish0: f.railInfillNow === 'glass' || f.railInfillNow === 'solid' ? f.railInfillNow : 'balusters',
           ...(f.railDeckId != null ? { deckId: String(f.railDeckId), deckNo: f.railDeckNo } : {}) }), f);
         return;
       }
@@ -2106,7 +2108,7 @@
         }
       }
       if (special) {
-        specialMats(picked.cat).forEach(m => {
+        (picked.cat === 'railing' && picked.finish0 === 'solid' ? RAIL_SOLID : specialMats(picked.cat)).forEach(m => {
           const b = button(m.label, `mat${m.id === fin ? ' on' : ''}`, () => {
             if (picked.cat === 'railing') { apply({ finish: m.id }); return; }
             const list = specialColours(picked.cat, m.id);
