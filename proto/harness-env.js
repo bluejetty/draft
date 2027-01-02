@@ -108,7 +108,7 @@ function loadDraftModules() {
     // made the first gable-rake probe pass against an unfixed painter: a
     // mirror that quietly drops a module the painter reads turns every claim
     // about it into a claim about an empty drawing.
-    'roof-types.js', 'roof-patterns.js',
+    'roof-types.js', 'roof-patterns.js', 'roof-vents.js',
     // AND THE ONE TABLE SAYING WHICH WAY EACH STANDARD ELEVATION IS SEEN
     // FROM. This env builds its own cuts and so does every page; what makes
     // that safe is that they can all be checked against cut-marks, and a

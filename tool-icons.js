@@ -71,6 +71,11 @@ if (!window.DraftToolIcons) {
     // ROOF VENT (jb, 12 Dec 2026): the ridge dashed across, a square vent
     // each side of it.
     roofvent: '<path d="M2 12h20" stroke-dasharray="3 2" stroke-width="1.4" /><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z" />',
+    // ROOF DRAIN (jb, 2 Jan 2027): the round drain, arrows in to it.
+    roofdrain: '<circle cx="12" cy="12" r="4" /><circle cx="12" cy="12" r="1.4" />'
+      + '<path d="M2 12h4M22 12h-4M12 2v4M12 22v-4" stroke-width="1.6" />',
+    // SCUPPER: the roof's edge wall, the opening through it, an arrow out.
+    roofscupper: '<path d="M3 15h6v4H3M21 15h-6v4h6" /><path d="M12 4v17M9 18l3 3 3-3" stroke-width="1.6" />',
     // SITE PLAN (jb, 9 Nov: "make it look like a site plan"): the lot line
     // dot-dashed the way the plan draws it, the house footprint inside with
     // its gable, and a north arrow in the corner.
@@ -132,6 +137,8 @@ if (!window.DraftToolIcons) {
     deckstair: 'put a stair down off a deck edge, with its concrete pad',
     windowwell: 'put a window well outside a basement window',
     roofvent: 'click a ridge on the ROOF plan to lay 1 ft roof vents along both sides of it',
+    roofdrain: 'click a low roof on the ROOF plan to put a drain on it, with arrows showing the slope in to it',
+    roofscupper: 'click by a roof edge on the ROOF plan to put a scupper through the wall there',
     sign: 'put raised 3D lettering on a wall -- a store name or a house number',
     elevator: 'place an elevator shaft through the floors -- its sizes, door and pit in OBJ / PROP',
     siteplan: 'size the lot, draw it, or bring a site plan in',

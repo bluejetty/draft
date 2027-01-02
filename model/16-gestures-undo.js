@@ -639,7 +639,8 @@
     if (hit.type === 'electric') return 'ELECTRIC -- press and drag to move it (a wall one slides along the walls); DELETE takes it off';
     if (hit.type === 'windowwell') return 'WINDOW WELL -- press and drag along the wall (it catches a window\'s middle)';
     if (hit.type === 'sign') return 'SIGN -- press and drag along the wall; OBJ / PROP has its words and font';
-    if (hit.type === 'roofvent') return 'ROOF VENT -- press and drag to move it; DELETE takes it off';
+    if (hit.type === 'roofvent' && it.kind === 'scupper') return 'SCUPPER -- press and drag it along the roof edge; DELETE takes it off';
+    if (hit.type === 'roofvent') return `${it.kind === 'drain' ? 'ROOF DRAIN' : 'ROOF VENT'} -- press and drag to move it; DELETE takes it off`;
     if (hit.type === 'elevator') return 'ELEVATOR -- press and drag to move it; OBJ / PROP has its sizes, door and floors';
     if (hit.type === 'shape') return 'SHAPE';
     if (hit.type === 'hole') return 'OPENING';
@@ -672,7 +673,7 @@
     // gables are there but can't select or move them").
     const endOver = activeTool === RESTING_TOOL && typeof roofEndAt === 'function' ? roofEndAt(overAt) : null;
     const gableOver = !endOver && activeTool === RESTING_TOOL && typeof gableWallBandAt === 'function'
-      && gableWallRoofs().length ? gableWallBandAt(overAt) : null;
+      && gableWallRoofs().length && !window.ModelRoofVents?.at(overAt) ? gableWallBandAt(overAt) : null;
     canvas.classList.toggle('over-gable-wall', Boolean(gableOver || endOver));
     // A PICKED LOOP'S GRIP SAYS IT IS THE ONE A PRESS TAKES (jb, 14 Dec
     // 2026), not the line or beam lying under it (loopGripUnder, model/10).
@@ -834,6 +835,7 @@
     if (activeTool === 'windowwell') { window.ModelWindowWells?.place(at); return; }
     // ROOF VENT (jb, 12 Dec 2026), model/34: one click on a ridge.
     if (activeTool === 'roofvent') { window.ModelRoofVents?.place(at); return; }
+    if (activeTool === 'roofdrain' || activeTool === 'roofscupper') { window.ModelRoofVents?.placeDrain(at, activeTool === 'roofdrain' ? 'drain' : 'scupper'); return; }
     // SIGN (jb, 17 Dec 2026), model/36: one click beside a wall.
     if (activeTool === 'sign') { window.ModelSigns?.place(at); return; }
     // ELEVATOR (jb, 17 Dec 2026), model/37: one click, the shaft's middle.
@@ -1124,6 +1126,8 @@
     // own line: the middle of a short gable's band stays the band's.
     const onRoofNode = (() => {
       if (activeTool !== RESTING_TOOL || e.shiftKey || typeof roofNodeNear !== 'function') return false;
+      // Nor does the band take a click on a SCUPPER through it (jb, 2 Jan 2027).
+      if (window.ModelRoofVents?.at(at)) return true;
       const node = roofNodeNear(at);
       if (!node) return false;
       if (node.d * view.scale <= 6) return true;

@@ -45,6 +45,30 @@ if (!window.DraftRoofVents) {
   const num = v => (v === null || v === undefined || v === '' ? NaN : Number(v));
   const r16 = v => Math.round(v * 192) / 192;
 
+  // ── ROOF DRAINS AND SCUPPERS (jb, 2 Jan 2027) ────────────────────────
+  // "oh ya parapets and drains also a good idea". On the ROOF plan of a low
+  // roof: a DRAIN is a round drain anywhere on it; a SCUPPER is the opening
+  // through the wall at a roof edge, as deep as the parapet there. Both ride
+  // in drawing.roofVents, so they pick, drag, copy, save and print as vents
+  // do. `kind` says which, `sizeIn` the drain's diameter or the scupper's
+  // width, `overflow` the second one that only runs when the first is
+  // plugged. A record with no `kind` is a vent.
+  const DRAIN_IN = 12, WALL_IN = 5.5, SIZE_MIN_IN = 2, SIZE_MAX_IN = 60;
+  const sizeOk = v => {
+    const n = num(v);
+    return Number.isFinite(n) && n > 0 ? Math.max(SIZE_MIN_IN, Math.min(SIZE_MAX_IN, n)) : DRAIN_IN;
+  };
+  const kindOfItem = v => (v && (v.kind === 'drain' || v.kind === 'scupper') ? v.kind : 'vent');
+  const WORDS = { vent: 'ROOF VENT', drain: 'ROOF DRAIN', scupper: 'SCUPPER' };
+  const halfOf = v => {
+    const kind = kindOfItem(v);
+    if (kind === 'vent') return { u: HALF, v: HALF };
+    const u = sizeOk(v.sizeIn) / 24;
+    return { u, v: kind === 'scupper' ? (Number(v.deepIn) || WALL_IN) / 24 : u };
+  };
+  const tagOf = v => (kindOfItem(v) === 'drain' ? (v.overflow ? 'O/F DRAIN' : 'RD')
+    : kindOfItem(v) === 'scupper' ? (v.overflow ? 'O/F SCUPPER' : 'SCUPPER') : '');
+
   const clean = (raw, { levelIds } = {}) => {
     if (!raw || typeof raw !== 'object') return null;
     if (typeof raw.id !== 'string' || !raw.id) return null;
@@ -56,6 +80,16 @@ if (!window.DraftRoofVents) {
     const out = { id: raw.id, levelId, point: { x, z }, rot: Number.isFinite(rot) ? rot : 0 };
     if (raw.roofId != null && raw.roofId !== '') out.roofId = String(raw.roofId);
     if (typeof raw.ridge === 'string' && raw.ridge) out.ridge = raw.ridge;
+    // A DRAIN OR A SCUPPER (jb, 2 Jan 2027), in the same list: see below.
+    if (raw.kind === 'drain' || raw.kind === 'scupper') {
+      out.kind = raw.kind;
+      out.sizeIn = sizeOk(raw.sizeIn);
+      if (raw.kind === 'scupper') {
+        const deep = num(raw.deepIn);
+        out.deepIn = Number.isFinite(deep) ? Math.max(1, Math.min(36, deep)) : WALL_IN;
+      }
+      if (raw.overflow === true) out.overflow = true;
+    }
     return out;
   };
   const cleanList = (list, opts) => {
@@ -193,15 +227,194 @@ if (!window.DraftRoofVents) {
 
   // The vent's square on the plan, its four corners.
   const corners = vent => {
-    const c = vent.point, a = Number(vent.rot) || 0;
-    const u = { x: Math.cos(a) * HALF, z: Math.sin(a) * HALF }, v = { x: -u.z, z: u.x };
+    const c = vent.point, a = Number(vent.rot) || 0, h = halfOf(vent);
+    const u = { x: Math.cos(a) * h.u, z: Math.sin(a) * h.u }, v = { x: -Math.sin(a) * h.v, z: Math.cos(a) * h.v };
     return [
       { x: c.x - u.x - v.x, z: c.z - u.z - v.z }, { x: c.x + u.x - v.x, z: c.z + u.z - v.z },
       { x: c.x + u.x + v.x, z: c.z + u.z + v.z }, { x: c.x - u.x + v.x, z: c.z - u.z + v.z },
     ];
   };
 
+  const inRing = (pts, p) => {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const a = pts[i], b = pts[j];
+      if ((a.z > p.z) !== (b.z > p.z) && p.x < (b.x - a.x) * (p.z - a.z) / (b.z - a.z) + a.x) inside = !inside;
+    }
+    return inside;
+  };
+  // WHERE A SCUPPER SITS: through the wall at the nearest roof edge, its
+  // `rot` along the edge turned so its v axis looks IN over the roof.
+  // `deepInOf(roof, i)` is the wall's thickness there, inches.
+  const scupperSeat = (roofs, p, sizeIn = DRAIN_IN, deepInOf = () => WALL_IN) => {
+    let best = null;
+    roofs.forEach(roof => {
+      const pts = roof.points || [], n = pts.length;
+      if (n < 3) return;
+      const area = pts.reduce((sum, q, i) => sum + q.x * pts[(i + 1) % n].z - pts[(i + 1) % n].x * q.z, 0);
+      const sign = area > 0 ? 1 : -1;
+      pts.forEach((a, i) => {
+        if (['joint', 'flush'].includes((roof.edges || [])[i])) return;
+        const b = pts[(i + 1) % n], len = Math.hypot(b.x - a.x, b.z - a.z), half = sizeIn / 24;
+        if (len < half * 2) return;
+        const e = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+        const t = Math.max(half, Math.min(len - half, (p.x - a.x) * e.x + (p.z - a.z) * e.z));
+        const on = { x: a.x + e.x * t, z: a.z + e.z * t };
+        const d = Math.hypot(p.x - on.x, p.z - on.z);
+        if (best && d >= best.d) return;
+        const inward = { x: -e.z * sign, z: e.x * sign }, deepIn = deepInOf(roof, i);
+        best = { d, roof, index: i, deepIn, rot: Math.atan2(e.z * sign, e.x * sign),
+          point: { x: r16(on.x + inward.x * deepIn / 24), z: r16(on.z + inward.z * deepIn / 24) } };
+      });
+    });
+    return best;
+  };
+
+  // ── THE SLOPE ARROWS ─────────────────────────────────────────────────
+  // `roof.slopeArrows`: 'off', 'roof' (one down each slope, with its pitch)
+  // or 'drains' (in to every drain and scupper on the roof). Not set, a roof
+  // with a drain or scupper on it points at them, and any other has none.
+  const edgeGap = (pts, p) => Math.min(...pts.map((a, i) => {
+    const b = pts[(i + 1) % pts.length], dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / L2));
+    return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t);
+  }));
+  const drainsOn = (roof, list) => (list || []).filter(v => kindOfItem(v) !== 'vent' && v.point
+    && (inRing(roof.points, v.point) || (kindOfItem(v) === 'scupper' && edgeGap(roof.points, v.point) < 0.05)));
+  const arrowsMode = (roof, list) => (['off', 'roof', 'drains'].includes(roof.slopeArrows) ? roof.slopeArrows
+    : drainsOn(roof, list).length ? 'drains' : 'off');
+  const pitchWord = p => {
+    const whole = Math.floor(p + 1e-9), part = Math.round((p - whole) * 16);
+    if (Math.abs((p - whole) * 16 - part) > 0.02) return `${Number(p.toFixed(2))}:12`;
+    if (!part) return `${whole}:12`;
+    let a = part, b = 16;
+    while (a % 2 === 0) { a /= 2; b /= 2; }
+    return `${whole ? `${whole} ` : ''}${a}/${b}:12`;
+  };
+  const ARROW_FT = 4;
+  const arrows = (roof, faces, list) => {
+    const mode = arrowsMode(roof, list);
+    if (mode === 'off') return [];
+    if (mode === 'roof') {
+      return (faces || []).map(face => {
+        const pts = face.points || [], n = pts.length, e = face.eave;
+        const pitch = Number(face.pitch ?? roof.pitch);
+        if (n < 3 || !e || !(pitch > 0)) return null;
+        let area = 0, cx = 0, cz = 0;
+        pts.forEach((p, i) => {
+          const q = pts[(i + 1) % n], k = p.x * q.z - q.x * p.z;
+          area += k; cx += (p.x + q.x) * k; cz += (p.z + q.z) * k;
+        });
+        if (Math.abs(area) < 8) return null;
+        const c = { x: cx / (3 * area), z: cz / (3 * area) };
+        const len = Math.hypot(e.b.x - e.a.x, e.b.z - e.a.z) || 1;
+        let d = { x: -(e.b.z - e.a.z) / len, z: (e.b.x - e.a.x) / len };
+        const off = (c.x - e.a.x) * d.x + (c.z - e.a.z) * d.z;
+        if (off > 0) d = { x: -d.x, z: -d.z };
+        const half = Math.min(ARROW_FT, Math.abs(off)) / 2;
+        return { a: { x: c.x - d.x * half, z: c.z - d.z * half }, b: { x: c.x + d.x * half, z: c.z + d.z * half },
+          label: `SLOPE ${pitchWord(pitch)}` };
+      }).filter(Boolean);
+    }
+    return drainsOn(roof, list).flatMap(v => {
+      const a = Number(v.rot) || 0, h = halfOf(v);
+      const u = { x: Math.cos(a), z: Math.sin(a) }, w = { x: -u.z, z: u.x };
+      const ways = kindOfItem(v) === 'scupper' ? [w] : [u, w, { x: -u.x, z: -u.z }, { x: -w.x, z: -w.z }];
+      const from = (kindOfItem(v) === 'scupper' ? h.v : h.u) + 0.5;
+      return ways.map(d => {
+        const at = t => ({ x: v.point.x + d.x * t, z: v.point.z + d.z * t });
+        // Held inside the roof, a foot clear of its edge.
+        let far = from + ARROW_FT;
+        while (far > from + 1 && (!inRing(roof.points, at(far)) || edgeGap(roof.points, at(far)) < 1)) far -= 0.5;
+        return far > from + 1 && inRing(roof.points, at(far)) ? { a: at(far), b: at(from) } : null;
+      }).filter(Boolean);
+    });
+  };
+
+  // ── DRAWN, one painter for MODEL's ROOF plan and the printed sheet ───
+  const path = (c, toS, ring, shut = true) => {
+    c.beginPath();
+    ring.forEach((p, i) => { const q = toS({ x: p.x, y: 0, z: p.z }); if (i) c.lineTo(q.x, q.y); else c.moveTo(q.x, q.y); });
+    if (shut) c.closePath();
+  };
+  // Outline of one: a round drain as a 24 sided ring, the others square.
+  const ringOf = (v, scale = 1) => {
+    if (kindOfItem(v) !== 'drain') return corners(v);
+    const r = halfOf(v).u * scale;
+    return Array.from({ length: 24 }, (_, i) => ({ x: v.point.x + Math.cos(i * Math.PI / 12) * r, z: v.point.z + Math.sin(i * Math.PI / 12) * r }));
+  };
+  const words = (c, text, x, y, { ink, paper, font, align = 'left' }) => {
+    c.font = font;
+    c.textAlign = align; c.textBaseline = 'middle';
+    if (paper) { c.strokeStyle = paper; c.lineWidth = 3; c.lineJoin = 'round'; c.strokeText?.(text, x, y); }
+    c.fillStyle = ink;
+    c.fillText(text, x, y);
+  };
+  const drawItem = (c, toS, v, { ink, paper, scale = 1, font }) => {
+    c.save();
+    c.fillStyle = paper;
+    c.strokeStyle = ink;
+    c.lineWidth = 1.25 * scale;
+    path(c, toS, ringOf(v)); c.fill(); c.stroke();
+    if (kindOfItem(v) === 'drain') { path(c, toS, ringOf(v, 0.45)); c.stroke(); }
+    const tag = tagOf(v);
+    if (tag && font) {
+      // Off its corner, on the roof side of a scupper, clear of the arrows.
+      const a = Number(v.rot) || 0, h = halfOf(v), up = kindOfItem(v) === 'scupper' ? 1 : -1;
+      const q = toS({ x: v.point.x + Math.cos(a) * (h.u + 0.35) - Math.sin(a) * (h.v + 0.6) * up, y: 0,
+        z: v.point.z + Math.sin(a) * (h.u + 0.35) + Math.cos(a) * (h.v + 0.6) * up });
+      const o = toS({ x: v.point.x, y: 0, z: v.point.z });
+      words(c, tag, q.x, q.y, { ink, paper, font, align: q.x < o.x - 1 ? 'right' : 'left' });
+    }
+    c.restore();
+  };
+  const drawArrows = (c, toS, list, { ink, paper, scale = 1, font }) => {
+    list.forEach(({ a, b, label }) => {
+      const p = toS({ x: a.x, y: 0, z: a.z }), q = toS({ x: b.x, y: 0, z: b.z });
+      const len = Math.hypot(q.x - p.x, q.y - p.y);
+      if (len < 6) return;
+      const d = { x: (q.x - p.x) / len, y: (q.y - p.y) / len }, head = Math.min(9 * scale, len / 2);
+      c.save();
+      c.strokeStyle = ink; c.fillStyle = ink; c.lineWidth = 1 * scale;
+      c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x - d.x * head, q.y - d.y * head); c.stroke();
+      c.beginPath();
+      c.moveTo(q.x, q.y);
+      c.lineTo(q.x - d.x * head - d.y * head * 0.35, q.y - d.y * head + d.x * head * 0.35);
+      c.lineTo(q.x - d.x * head + d.y * head * 0.35, q.y - d.y * head - d.x * head * 0.35);
+      c.closePath(); c.fill();
+      if (label && font) {
+        const flat = Math.abs(d.x) > Math.abs(d.y);
+        words(c, label, (p.x + q.x) / 2 + (flat ? 0 : 7 * scale), (p.y + q.y) / 2 - (flat ? 9 * scale : 0), { ink, paper, font, align: flat ? 'center' : 'left' });
+      }
+      c.restore();
+    });
+  };
+  // THE ROOFING'S HATCH ON THE PLAN (`roof.planHatch`), each slope's courses
+  // along its own eave: roof-patterns.js, as the elevations draw it. Off to
+  // start, so a roof plan drawn before is the plan it was.
+  const drawHatch = (c, toS, roof, faces, { ink, minSpacingPx }) => {
+    const RP = window.DraftRoofPatterns, RT = window.DraftRoofTypes;
+    if (roof.planHatch !== true || !RP || !RT) return 0;
+    const o = toS({ x: 0, y: 0, z: 0 }), one = toS({ x: 1, y: 0, z: 0 });
+    const pxPerFt = Math.hypot(one.x - o.x, one.y - o.y);
+    let drawn = 0;
+    (faces || []).forEach(face => {
+      if (!face.eave || (face.points || []).length < 3) return;
+      const S = p => toS({ x: p.x, y: 0, z: p.z });
+      const frame = RP.frameFor(face.points.map(S), S(face.eave.a), S(face.eave.b), pxPerFt);
+      if (!frame) return;
+      c.save();
+      path(c, toS, face.points);
+      c.clip();
+      if (RP.drawRoofing(c, frame, RT.roofingById(roof.roofing), { hatch: ink, minSpacingPx })) drawn += 1;
+      c.restore();
+    });
+    return drawn;
+  };
+
   window.DraftRoofVents = Object.freeze({
+    DRAIN_IN, SIZE_MIN_IN, SIZE_MAX_IN, WORDS, kindOfItem, halfOf, tagOf, inRing, scupperSeat, drainsOn, arrowsMode,
+    arrows, pitchWord, drawItem, drawArrows, drawHatch,
     SIZE_FT, OFF_RIDGE_FT, OFF_WALL_FT, OFF_RIDGE_END_FT, MIN_GAP_FT, MAX_GAP_FT,
     clean, cleanList, ridgesOf, ridgeKey, distToRidge, spacing, layout, corners,
   });

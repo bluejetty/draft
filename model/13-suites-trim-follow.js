@@ -2555,6 +2555,8 @@
     || activeTool === 'windowwell'
     // A ROOF VENT lights the ridge under the hand (model/34).
     || activeTool === 'roofvent'
+    // A ROOF DRAIN or SCUPPER under the hand, before it goes down (model/34).
+    || activeTool === 'roofdrain' || activeTool === 'roofscupper'
     // A SIGN's footprint on the wall face under the hand (model/36).
     || activeTool === 'sign'
     // An ELEVATOR's outside under the hand (model/37).

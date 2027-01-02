@@ -7900,6 +7900,26 @@
       box.append(propField('OVERHANG, ALL EDGES', agree ? all[0] : null,
         ft => editRoofs(items, roof => setRoofOverhangs(roof, roof.points.map(() => ft))), again));
     }
+    // ON THE ROOF PLAN (jb, 2 Jan 2027): the roofing hatched, and the slope
+    // arrows, down each slope or in to the drains (roof-vents.js).
+    if (!joined && window.DraftRoofVents && window.DraftRoofVents.arrowsMode) {
+      const hatched = items.map(r => r.planHatch === true);
+      const hatch = propRow('ROOFING HATCH ON PLAN', [['off', 'OFF'], ['on', 'ON']],
+        hatched.every(v => v === hatched[0]) ? (hatched[0] ? 'on' : 'off') : null, id => {
+          editRoofs(items, roof => { if (id === 'on') roof.planHatch = true; else delete roof.planHatch; return null; });
+          again();
+        });
+      hatch.dataset.roofPlanHatch = '';
+      box.append(hatch);
+      const modes = items.map(r => window.DraftRoofVents.arrowsMode(r, drawing.roofVents || []));
+      const arrows = propRow('SLOPE ARROWS', [['off', 'OFF'], ['roof', 'DOWN THE ROOF'], ['drains', 'TO DRAINS']],
+        modes.every(v => v === modes[0]) ? modes[0] : null, id => {
+          editRoofs(items, roof => { roof.slopeArrows = id; return null; });
+          again();
+        });
+      arrows.dataset.roofSlopeArrows = '';
+      box.append(arrows);
+    }
     if (lone) {
       const count = lone.points.length;
       if (roofEdgeIdx != null && roofEdgeIdx >= count) roofEdgeIdx = null;

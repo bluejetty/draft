@@ -48,8 +48,8 @@ test('ROOF VENT has no key of its own: hovering ROOF shows ROOF and ROOF VENT, b
   await expect(page.locator('[data-tool-key="roofvent"]')).toHaveCount(0);
   await page.locator('[data-tool-key="roof"]').hover();
   await expect(page.locator('#roof-pop')).toBeVisible();
-  await expect(page.locator('#roof-pop [data-roof-pop-choice]')).toHaveText(['ROOF', 'ROOF VENT']);
-  expect(await page.evaluate(() => window.ModelRoofPop.choices.map(c => c.tool))).toEqual(['roof', 'roofvent']);
+  await expect(page.locator('#roof-pop [data-roof-pop-choice]')).toHaveText(['ROOF', 'ROOF VENT', 'ROOF DRAIN', 'SCUPPER']);
+  expect(await page.evaluate(() => window.ModelRoofPop.choices.map(c => c.tool))).toEqual(['roof', 'roofvent', 'roofdrain', 'roofscupper']);
   await page.locator('[data-roof-pop-choice="roofvent"]').click();
   expect(await page.evaluate(() => activeTool)).toBe('roofvent');
   await expect(page.locator('[data-tool-key="roof"]'), 'the ROOF key stays lit').toHaveAttribute('aria-pressed', 'true');

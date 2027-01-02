@@ -614,6 +614,10 @@ if (!window.DraftLayoutPlan) {
       surfaceOpeningsFor: (hostType, hostId) => openings.filter(opening =>
         opening.hostType === hostType && opening.hostId === hostId
         && Array.isArray(opening.points) && opening.points.length >= 3),
+      // THE ROOFING HATCHED (jb, 2 Jan 2027), on the ROOF PLAN sheet only.
+      ...(env.siteFootprint !== true && env.shell !== true && env.listing !== true && window.DraftRoofVents?.drawHatch
+        ? { roofHatch: (c, s, roof) => window.DraftRoofVents.drawHatch(c, s, roof, geo.roofFaces(roof, geo.roofSkeleton(roof)),
+          { ink: ROOF_PLATE_INK, minSpacingPx: 1.5 }) } : {}),
     };
     const bearing = new Map((geo.roofBearing ? geo.roofBearing({
       roofs, walls: of('walls'), outlines: of('outlines'), levels: of('levels'),
@@ -720,23 +724,17 @@ if (!window.DraftLayoutPlan) {
       && env.siteFootprint !== true && env.shell !== true && env.listing !== true) {
       const vents = of('roofVents').filter(vent => Number(vent?.levelId) === ROOF_SHEET_LEVEL_ID
         && vent.point && Number.isFinite(Number(vent.point.x)) && Number.isFinite(Number(vent.point.z)));
-      if (vents.length) {
+      // DRAINS, SCUPPERS AND SLOPE ARROWS (jb, 2 Jan 2027) go with them, the
+      // one painter MODEL uses (roof-vents.js).
+      const ink = env.wallTopInk || ROOF_PLATE_INK, scale = env.inkScale || 1;
+      const look = { ink, paper: ROOF_VENT_FILL, scale,
+        font: `600 ${8 * scale * textSizeOf(env, 'other')}px 'Barlow Condensed', system-ui, sans-serif` };
+      const slopes = roofs.flatMap(roof => (ventKit.arrowsMode(roof, vents) === 'off' ? []
+        : ventKit.arrows(roof, geo.roofFaces(roof, geo.roofSkeleton(roof)), vents)));
+      if (vents.length || slopes.length) {
         if ('dxfLayer' in ctx) ctx.dxfLayer = 'A-ROOF';
-        ctx.save();
-        ctx.fillStyle = ROOF_VENT_FILL;
-        ctx.strokeStyle = env.wallTopInk || ROOF_PLATE_INK;
-        ctx.lineWidth = 1.25 * (env.inkScale || 1);
-        vents.forEach(vent => {
-          ctx.beginPath();
-          ventKit.corners(vent).forEach((pt, i) => {
-            const q = toS({ x: pt.x, y: 0, z: pt.z });
-            if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y);
-          });
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-        });
-        ctx.restore();
+        ventKit.drawArrows(ctx, toS, slopes, look);
+        vents.forEach(vent => ventKit.drawItem(ctx, toS, vent, look));
       }
     }
     // AND ITS DIMENSIONS (Movie, 11 Oct: "can we add the dimensions to the

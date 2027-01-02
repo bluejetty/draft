@@ -2108,6 +2108,7 @@
     let electricNowhere = 0;
     let roofVentNowhere = 0;
     let roofVentsPasted = 0;
+    let roofMarkWord = 'roof vent';
     ordered.forEach(({ type, raw, stacked: inStack }) => {
       const key = type === 'wall' ? 'walls' : SELECTION_LISTS[type];
       if (!key) return;
@@ -2303,6 +2304,7 @@
         const RVM = window.ModelRoofVents;
         if (!RVM || !RVM.pasted(copy, raw, { nudge, levelId: owner })) { roofVentNowhere += 1; return; }
         roofVentsPasted += 1;
+        if (copy.kind) roofMarkWord = copy.kind === 'scupper' ? 'scupper' : 'roof drain';
       }
       if (PH.holds(type) && !PH.land(copy, raw, { type, wallIds, hostIds, exact: !nudge, turned: !nudge && !stay })) {
         hostedNowhere.push(type);
@@ -2317,7 +2319,7 @@
     if (roofVentNowhere) {
       sayOnStrip(`${roofVentNowhere === 1 ? 'The roof vent was' : `${roofVentNowhere} roof vents were`} not pasted -- a ROOF VENT pastes on the ROOF plan. Go to it, then PASTE.`);
     } else if (roofVentsPasted && nudge) {
-      sayOnStrip(`PASTED ${roofVentsPasted} roof vent${roofVentsPasted === 1 ? '' : 's'} 2 ft over -- drag ${roofVentsPasted === 1 ? 'it' : 'one and the rest follow'} where ${roofVentsPasted === 1 ? 'it goes' : 'they go'}.`);
+      sayOnStrip(`PASTED ${roofVentsPasted} ${roofMarkWord}${roofVentsPasted === 1 ? '' : 's'} 2 ft over -- drag ${roofVentsPasted === 1 ? 'it' : 'one and the rest follow'} where ${roofVentsPasted === 1 ? 'it goes' : 'they go'}.`);
     }
     if (electricPairs.length) window.ModelElectricHand.pastedWires(electricPairs);
     if (electricNowhere) {
