@@ -1682,8 +1682,8 @@
   #attach-ask[hidden] { display:none; }
   #attach-ask button[aria-pressed="true"] { outline:2px solid currentColor; }
   #brush-warn { position:fixed; top:64px; left:50%; transform:translateX(-50%); z-index:6; }
-  #shelf-suite, #shelf-close, #turtle-trace-ask { position:fixed; top:64px; left:50%; transform:translateX(-50%); z-index:6; }
-  #shelf-suite[hidden], #shelf-close[hidden], #turtle-trace-ask[hidden] { display:none; }
+  #shelf-suite, #shelf-close, #add-floors, #turtle-trace-ask { position:fixed; top:64px; left:50%; transform:translateX(-50%); z-index:6; }
+  #shelf-suite[hidden], #shelf-close[hidden], #add-floors[hidden], #turtle-trace-ask[hidden] { display:none; }
   /* THE X THAT CLOSES A SHELF (Movie, 23 Oct): top right of its square
      above the bone, and at the right end of its row in the LEVELS pane. A
      span, not a button -- it sits inside the square's and the row's own
@@ -1708,6 +1708,8 @@
   #gable-ask { position:fixed; top:240px; left:30px; max-width:300px; z-index:6; }
   #gable-ask[hidden] { display:none; }
   .gable-ask-row { display:flex; align-items:center; justify-content:space-between; gap:6px; margin:4px 0; font-size:10px; }
+  .gable-ask-row[hidden] { display:none; }
+  #add-floors .promote-card { background: var(--surface-page); }
   .gable-ask-row input { width:72px; }
   #brush-warn[hidden] { display:none; }
   #brush-warn .promote-card { border-color: var(--ink-warn); box-shadow: 0 0 14px var(--ink-warn); }

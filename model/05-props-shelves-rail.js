@@ -233,32 +233,24 @@
   // The elevation it suggests is the assembly below plus its floor sandwich,
   // NOT a round 9': a suggestion that disagrees with the construction the
   // level cards already show is worse than no suggestion.
-  const addLevel = () => {
-    if (!drawing) return;
-    const LV = window.DraftLayerViews;
+  //
+  // + ADD OPENS A CARD NOW (jb, 2 Jan 2027: "'+add floors' and ask how many"),
+  // model/44-add-floors.js, where two questions in a row used to stand. Its
+  // COPY goes through floor-copy.js; LEAVE EMPTY comes here, one floor a time.
+  const floorAbove = () => {
     const LA = window.DraftLevelAssembly;
-    const floors = LV.floorLevels(drawing.levels || []);
-    const count = floors.length + 1;
-    const suggestedName = `${count === 1 ? '1ST' : count === 2 ? '2ND'
-      : count === 3 ? '3RD' : `${count}TH`} FL`;
-    const name = window.prompt('Level name:', suggestedName);
-    if (name === null) return;
-    const topFloor = floors[floors.length - 1];
+    const floors = window.DraftLayerViews.floorLevels(drawing.levels || []);
+    const topFloor = floors[floors.length - 1] || null;
     const assemblyOf = id => LA.levelAssemblyFor(drawing.levelAssemblies, id);
-    const suggestedElev = topFloor
-      ? Math.round(((Number(topFloor.elev) || 0)
-        + assemblyOf(topFloor.id).wallHeightFt
-        + LA.levelFloorFt(assemblyOf(topFloor.id))) * 10000) / 10000
-      : 0;
-    const elevRaw = window.prompt(
-      topFloor
-        ? `Elevation in feet, top of this floor (negative = below grade).\n`
-          + `Suggested: ${suggestedElev} — ${topFloor.name} wall + floor.`
-        : 'Elevation in feet (negative = below grade):',
-      String(suggestedElev));
-    if (elevRaw === null) return;
-    const elev = parseFloat(elevRaw);
-    if (Number.isNaN(elev)) return;
+    const stepFt = topFloor ? Math.round((assemblyOf(topFloor.id).wallHeightFt
+      + LA.levelFloorFt(assemblyOf(topFloor.id))) * 10000) / 10000 : 0;
+    return { topFloor, stepFt,
+      elev: topFloor ? Math.round(((Number(topFloor.elev) || 0) + stepFt) * 10000) / 10000 : 0 };
+  };
+  const addLevel = () => openAddFloors();
+  const addEmptyLevel = (name, elev) => {
+    if (!drawing) return;
+    const { topFloor } = floorAbove();
 
     const id = Number.isInteger(drawing.nextLevelId) ? drawing.nextLevelId : 1;
     const level = { id, name: String(name).toUpperCase().trim(), elev, visible: true };
@@ -316,9 +308,6 @@
     levels.splice(insertIdx < 0 ? levels.length : insertIdx, 0, level);
     drawing.levels = levels;
     drawing.nextLevelId = id + 1;
-    markDirty();
-    buildChrome();
-    paint();
     return level;
   };
 

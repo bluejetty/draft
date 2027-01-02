@@ -534,8 +534,10 @@ test('§4: a level copy of a master is LINKED to it, and owns its own points',
       nextLevelId: 7,
     }));
 
-    page.on('dialog', d => d.accept(d.message().includes('feet') ? '9' : 'SECOND FL'));
     await page.locator('[data-add-level]').click();
+    await page.locator('[data-add-floors-name]').fill('SECOND FL');
+    await page.locator('[data-add-floors-elev]').fill('9');
+    await page.locator('[data-add-floors-empty]').click();
     await page.waitForTimeout(400);
 
     const file = await saveIt(page);
